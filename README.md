@@ -2,6 +2,8 @@
 
 Workplace comedy helpdesk game — take the call, type the caller name, diagnose the mess, fix it before stress cooks you, then get graded like a real ticket review.
 
+**Design reference:** [THESIS.md](THESIS.md) — pillars, the first playable, and later milestones. Future features follow that document.
+
 **Engine:** Godot 4 · **Vertical slice:** *Password Purge* with desk workstation HUD, baked AI voice playback, and optional webcam/mic scaffolding.
 
 ## Requirements
