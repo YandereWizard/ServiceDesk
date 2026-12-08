@@ -2,6 +2,8 @@
 
 Workplace comedy helpdesk. One Monday on Northwave Floor 2: take the calls, read the KB, don't flatline. Base pay plus a grade bonus goes in the bank. The retirement number is $3,000,000.
 
+**Design reference:** [THESIS.md](THESIS.md) — pillars, the first playable, and later milestones. Future features follow that document.
+
 **Engine:** Godot 4 · **Milestone 1:** a full Monday (8 calls, about 12 minutes if you read the SOP). Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
 
 ## Requirements
