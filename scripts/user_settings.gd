@@ -11,6 +11,12 @@ const GAME := "game"
 
 var second_window_enabled: bool = false
 var second_screen_index: int = 0
+## "" until the first-launch prompt. Then "single" or "dual".
+var monitor_mode: String = ""
+var monitor_fullscreen: bool = false
+var monitor_split: bool = false
+var monitor_prompted: bool = false
+var screen_chosen: bool = false
 var master_volume: float = 1.0
 var ring_volume: float = 0.8
 var music_volume: float = 0.55
@@ -38,6 +44,17 @@ func load_from_disk() -> void:
 		return
 	second_window_enabled = bool(cfg.get_value(SECTION, "second_window", false))
 	second_screen_index = int(cfg.get_value(SECTION, "second_screen", 0))
+	monitor_mode = str(cfg.get_value(SECTION, "monitor_mode", ""))
+	if monitor_mode != "single" and monitor_mode != "dual":
+		monitor_mode = "dual" if second_window_enabled else ""
+	monitor_fullscreen = bool(cfg.get_value(SECTION, "monitor_fullscreen", false))
+	monitor_split = bool(cfg.get_value(SECTION, "monitor_split", false))
+	monitor_prompted = bool(cfg.get_value(SECTION, "monitor_prompted", false))
+	screen_chosen = bool(cfg.get_value(SECTION, "screen_chosen", false))
+	if monitor_mode == "dual":
+		second_window_enabled = true
+	elif monitor_mode == "single":
+		second_window_enabled = false
 	master_volume = float(cfg.get_value(AUDIO, "master", 1.0))
 	ring_volume = float(cfg.get_value(AUDIO, "ring", 0.8))
 	music_volume = float(cfg.get_value(AUDIO, "music", 0.55))
@@ -60,6 +77,11 @@ func save_to_disk() -> void:
 	cfg.load(PATH)
 	cfg.set_value(SECTION, "second_window", second_window_enabled)
 	cfg.set_value(SECTION, "second_screen", second_screen_index)
+	cfg.set_value(SECTION, "monitor_mode", monitor_mode)
+	cfg.set_value(SECTION, "monitor_fullscreen", monitor_fullscreen)
+	cfg.set_value(SECTION, "monitor_split", monitor_split)
+	cfg.set_value(SECTION, "monitor_prompted", monitor_prompted)
+	cfg.set_value(SECTION, "screen_chosen", screen_chosen)
 	cfg.set_value(AUDIO, "master", master_volume)
 	cfg.set_value(AUDIO, "ring", ring_volume)
 	cfg.set_value(AUDIO, "music", music_volume)
@@ -76,9 +98,37 @@ func save_to_disk() -> void:
 
 
 func set_second_window_enabled(enabled: bool, persist: bool = true) -> void:
-	if second_window_enabled == enabled:
+	set_monitor_mode("dual" if enabled else "single", persist)
+
+
+func set_monitor_mode(mode: String, persist: bool = true) -> void:
+	var cleaned := "dual" if mode == "dual" else "single"
+	var window_on := cleaned == "dual"
+	if monitor_mode == cleaned and second_window_enabled == window_on and monitor_prompted:
 		return
-	second_window_enabled = enabled
+	monitor_mode = cleaned
+	second_window_enabled = window_on
+	monitor_prompted = true
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_monitor_fullscreen(enabled: bool, persist: bool = true) -> void:
+	if monitor_fullscreen == enabled:
+		return
+	monitor_fullscreen = enabled
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_monitor_split(enabled: bool, persist: bool = true) -> void:
+	if monitor_split == enabled:
+		return
+	monitor_split = enabled
 	if persist:
 		save_to_disk()
 	else:
@@ -87,9 +137,11 @@ func set_second_window_enabled(enabled: bool, persist: bool = true) -> void:
 
 func set_second_screen_index(index: int, persist: bool = true) -> void:
 	var clamped := clampi(index, 0, maxi(DisplayServer.get_screen_count() - 1, 0))
-	if second_screen_index == clamped:
-		return
+	var changed := second_screen_index != clamped or not screen_chosen
 	second_screen_index = clamped
+	screen_chosen = true
+	if not changed:
+		return
 	if persist:
 		save_to_disk()
 	else:

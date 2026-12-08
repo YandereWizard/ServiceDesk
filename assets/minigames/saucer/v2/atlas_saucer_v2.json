@@ -1,0 +1,659 @@
+{
+ "image": "atlas_saucer_v2.png",
+ "size": [
+  2048,
+  2048
+ ],
+ "sprites": {
+  "player_run_sheet": {
+   "x": 0,
+   "y": 0,
+   "w": 576,
+   "h": 768,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 6,
+   "rows": 8
+  },
+  "player_idle_sheet": {
+   "x": 578,
+   "y": 0,
+   "w": 384,
+   "h": 768,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 4,
+   "rows": 8
+  },
+  "player_hurt_sheet": {
+   "x": 964,
+   "y": 0,
+   "w": 192,
+   "h": 768,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 2,
+   "rows": 8
+  },
+  "pickup_beacon_beam_sheet": {
+   "x": 1158,
+   "y": 0,
+   "w": 768,
+   "h": 256,
+   "frame_w": 128,
+   "frame_h": 256,
+   "frames_per_row": 6,
+   "rows": 1
+  },
+  "pickup_beacon_vortex_sheet": {
+   "x": 0,
+   "y": 770,
+   "w": 1152,
+   "h": 192,
+   "frame_w": 192,
+   "frame_h": 192,
+   "frames_per_row": 6,
+   "rows": 1
+  },
+  "pickup_rapidfire_aura_sheet": {
+   "x": 1154,
+   "y": 770,
+   "w": 768,
+   "h": 128,
+   "frame_w": 128,
+   "frame_h": 128,
+   "frames_per_row": 6,
+   "rows": 1
+  },
+  "pickup_saucer_shield_sheet": {
+   "x": 0,
+   "y": 964,
+   "w": 512,
+   "h": 128,
+   "frame_w": 128,
+   "frame_h": 128,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "levelup_banner_sheet": {
+   "x": 0,
+   "y": 1094,
+   "w": 2048,
+   "h": 112,
+   "frame_w": 512,
+   "frame_h": 112,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "pickup_mech_walk_sheet": {
+   "x": 0,
+   "y": 1208,
+   "w": 672,
+   "h": 112,
+   "frame_w": 112,
+   "frame_h": 112,
+   "frames_per_row": 6,
+   "rows": 1
+  },
+  "pickup_mech_idle": {
+   "x": 674,
+   "y": 1208,
+   "w": 112,
+   "h": 112,
+   "frame_w": 112,
+   "frame_h": 112,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "player_death_sheet": {
+   "x": 788,
+   "y": 1208,
+   "w": 576,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 6,
+   "rows": 1
+  },
+  "pickup_saucer_inuse_sheet": {
+   "x": 1366,
+   "y": 1208,
+   "w": 384,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "guntree_disintegrator_beam_node1_base": {
+   "x": 1752,
+   "y": 1208,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_disintegrator_beam_node2_wider_beam": {
+   "x": 1850,
+   "y": 1208,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_disintegrator_beam_node3_longer_beam": {
+   "x": 1948,
+   "y": 1208,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_disintegrator_beam_node4_overcharge": {
+   "x": 0,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_disintegrator_beam_node5_chain": {
+   "x": 98,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_plasma_shotgun_node1_base": {
+   "x": 196,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_plasma_shotgun_node2_wide_spread": {
+   "x": 294,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_plasma_shotgun_node3_extra_pellets": {
+   "x": 392,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_plasma_shotgun_node4_knockback": {
+   "x": 490,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_plasma_shotgun_node5_plasma_burn": {
+   "x": 588,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_ray_blaster_node1_base": {
+   "x": 686,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_ray_blaster_node2_rapid": {
+   "x": 784,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_ray_blaster_node3_charged": {
+   "x": 882,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_ray_blaster_node4_piercing": {
+   "x": 980,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "guntree_ray_blaster_node5_ricochet": {
+   "x": 1078,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_armor": {
+   "x": 1176,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_crit": {
+   "x": 1274,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_damage": {
+   "x": 1372,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_fire_rate": {
+   "x": 1470,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_magnet": {
+   "x": 1568,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_max_hp": {
+   "x": 1666,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_move_speed": {
+   "x": 1764,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_pierce": {
+   "x": 1862,
+   "y": 1322,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_projectile_count": {
+   "x": 0,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "levelup_icon_regen": {
+   "x": 98,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "perm_fire_rate": {
+   "x": 196,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "perm_luck": {
+   "x": 294,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "perm_starting_xp": {
+   "x": 392,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "perm_weapon_upgrade": {
+   "x": 490,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "perm_xp_boost": {
+   "x": 588,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "perm_xp_radius": {
+   "x": 686,
+   "y": 1420,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "pickup_mech_ground_sheet": {
+   "x": 784,
+   "y": 1420,
+   "w": 320,
+   "h": 80,
+   "frame_w": 80,
+   "frame_h": 80,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "xp_pickup_sparkle_sheet": {
+   "x": 1106,
+   "y": 1420,
+   "w": 384,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames_per_row": 6,
+   "rows": 1
+  },
+  "beam_disintegrator_end_sheet": {
+   "x": 1492,
+   "y": 1420,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "pickup_beacon_ground_sheet": {
+   "x": 1750,
+   "y": 1420,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "pickup_beacon_planted_sheet": {
+   "x": 0,
+   "y": 1518,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "pickup_rapidfire_ground_sheet": {
+   "x": 258,
+   "y": 1518,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "pickup_saucer_ground_sheet": {
+   "x": 516,
+   "y": 1518,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "beam_disintegrator_start_sheet": {
+   "x": 774,
+   "y": 1518,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "muzzle_flash_beam_sheet": {
+   "x": 968,
+   "y": 1518,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "muzzle_flash_plasma_sheet": {
+   "x": 1162,
+   "y": 1518,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "muzzle_flash_ray_sheet": {
+   "x": 1356,
+   "y": 1518,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "xp_orb_l_sheet": {
+   "x": 1550,
+   "y": 1518,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "xp_orb_m_sheet": {
+   "x": 1744,
+   "y": 1518,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "xp_orb_s_sheet": {
+   "x": 0,
+   "y": 1584,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "gun_plasma_shotgun": {
+   "x": 194,
+   "y": 1584,
+   "w": 72,
+   "h": 44,
+   "frame_w": 72,
+   "frame_h": 44,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "gun_disintegrator_beam": {
+   "x": 268,
+   "y": 1584,
+   "w": 80,
+   "h": 40,
+   "frame_w": 80,
+   "frame_h": 40,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "gun_ray_blaster": {
+   "x": 350,
+   "y": 1584,
+   "w": 64,
+   "h": 40,
+   "frame_w": 64,
+   "frame_h": 40,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "xp_bar_frame": {
+   "x": 416,
+   "y": 1584,
+   "w": 320,
+   "h": 32,
+   "frame_w": 320,
+   "frame_h": 32,
+   "frames_per_row": 1,
+   "rows": 1
+  },
+  "beam_disintegrator_tile_sheet": {
+   "x": 738,
+   "y": 1584,
+   "w": 256,
+   "h": 32,
+   "frame_w": 64,
+   "frame_h": 32,
+   "frames_per_row": 4,
+   "rows": 1
+  },
+  "proj_plasma_pellet_sheet": {
+   "x": 996,
+   "y": 1584,
+   "w": 72,
+   "h": 24,
+   "frame_w": 24,
+   "frame_h": 24,
+   "frames_per_row": 3,
+   "rows": 1
+  },
+  "proj_ray_blaster_sheet": {
+   "x": 1070,
+   "y": 1584,
+   "w": 144,
+   "h": 20,
+   "frame_w": 48,
+   "frame_h": 20,
+   "frames_per_row": 3,
+   "rows": 1
+  },
+  "xp_bar_fill": {
+   "x": 1216,
+   "y": 1584,
+   "w": 32,
+   "h": 16,
+   "frame_w": 32,
+   "frame_h": 16,
+   "frames_per_row": 1,
+   "rows": 1
+  }
+ }
+}

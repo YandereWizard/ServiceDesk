@@ -76,27 +76,28 @@ python3 tools/generate_call_tts.py data/calls/password_purge.json \
 
 If a clip is missing, captions still show; OS TTS may speak if the host exposes voices.
 
-## Second window / dual display
+## Second monitor
 
-Fantasy: primary screen = softphone + ticket workspace; second OS window = **Northwave Knowledge Base** (SOP glance board + live ticket mirror).
+The first launch asks where the games should live. **Two screens** opens a real OS window on another display. **One window** keeps the desk and the games together: **Tab**, or the bar at the top, slides between them. Settings (Esc) has the same choice, plus fullscreen for the game window and a side-by-side option when this window is at least 1500 pixels wide. The desk button labeled **One window** / **Two screens** switches it mid-shift. Closing the game window, or unplugging the second display, falls back to one window and tells you.
+
+The hold sorter stays on the desk. It does not move to the game window.
 
 ### How to try it
 
 1. **F5** in Godot 4.3+.
-2. On Clock In (or at the desk): click **Settings** (top-right) or press **Esc**.
-3. Toggle **Second window**.
-4. **One monitor:** the display picker is disabled with a note; the KB window opens **offset** on the same screen so both stay usable.
-5. **Two+ monitors:** use **Target display** to choose which screen hosts the KB window (Godot `DisplayServer` screen list). The window centers on that screen.
-6. Toggle off (or close the KB window’s title-bar X) → second window closes; preference persists in `user://settings.cfg`.
-7. Restart the game with the toggle still on → KB window should reopen on the saved display.
+2. Answer the prompt, or open **Settings** and pick **Two screens** or **One window**.
+3. **Tab** to the games (one window). On two screens, look at the other display.
+4. Pick **Low**, **Medium**, or **High**.
+5. Take a call on the desk. Auto Slicer and Saucer Rampage keep playing if Auto is on. Tower Defense keeps running either way. The strip on the game screen shows the caller, patience, and stress, and flashes while the phone is ringing.
+6. **SOP** on the game screen shows the ticket text. The fix on the desk is unchanged.
 
-### What you should see on the second window
+### What you should see
 
-- Header: Northwave Knowledge Base, live phase / stress / score
-- Left: live ticket mirror (id, caller, subject) synced from the desk
-- Right: Password Purge SOP quick reference (read-only)
+- Three cards: Auto Slicer, Saucer Rampage, Tower Defense IT.
+- Saucer Rampage: a top-down arena, an XP bar, waves of humans, and an armory of long-term upgrades. The gun fires while you walk.
+- A call strip that tracks the desk.
 
-Requires `display/window/subwindows/embed_subwindows=false` (already set) so Godot creates a real OS window, not an embedded sub-viewport.
+Requires `display/window/subwindows/embed_subwindows=false` (already set) so two screens is a real OS window.
 
 ## Known gaps for Phillip
 

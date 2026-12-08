@@ -14,6 +14,14 @@ func _run() -> void:
 	var snap_index := GameState.day_index
 	var snap_calls := GameState.calls_taken
 	var snap_deaths := GameState.stress_deaths
+	var snap_mg: Dictionary = GameState.mg_snapshot()
+	var snap_mode := UserSettings.monitor_mode
+	var snap_prompted := UserSettings.monitor_prompted
+	var snap_window := UserSettings.second_window_enabled
+	var snap_full := UserSettings.monitor_fullscreen
+	var snap_split := UserSettings.monitor_split
+	var snap_screen := UserSettings.second_screen_index
+	var snap_chosen := UserSettings.screen_chosen
 	errors += _test_rules()
 	errors += _test_files()
 	errors += _test_voice_guard()
@@ -23,6 +31,7 @@ func _run() -> void:
 	errors += await _test_perfect_call("res://data/calls/email_nora.json", "Nora Patel", false)
 	errors += await _test_break()
 	errors += _test_stt()
+	errors += await _test_minigames()
 	errors += _test_economy()
 	GameState.bank = snap_bank
 	GameState.days_completed = snap_days
@@ -30,6 +39,15 @@ func _run() -> void:
 	GameState.calls_taken = snap_calls
 	GameState.stress_deaths = snap_deaths
 	GameState.save_career()
+	GameState.mg_restore(snap_mg)
+	UserSettings.monitor_mode = snap_mode
+	UserSettings.monitor_prompted = snap_prompted
+	UserSettings.second_window_enabled = snap_window
+	UserSettings.monitor_fullscreen = snap_full
+	UserSettings.monitor_split = snap_split
+	UserSettings.second_screen_index = snap_screen
+	UserSettings.screen_chosen = snap_chosen
+	UserSettings.save_to_disk()
 	print("SMOKE_ERRORS %d" % errors)
 	# The audio server drops the last clips a few frames after the player stops.
 	for _i in 8:
@@ -433,6 +451,168 @@ func _test_stt() -> int:
 		push_error("voice status line missing: %s" % line)
 		return 1
 	return 0
+
+
+func _test_minigames() -> int:
+	var errors := 0
+	var relief = load("res://scripts/minigames/relief_table.gd")
+	var atlas_script = load("res://scripts/minigames/atlas_cache.gd")
+	var drop = load("res://scripts/minigames/dropin_art.gd")
+	if relief.f("slicer", "relief_slice_manual") <= 0.0 or relief.f("slicer", "relief_cap_per_sec") <= 0.0:
+		push_error("slicer balance missing")
+		errors += 1
+	if relief.f("saucer", "relief_kill") <= 0.0 or relief.f("saucer", "stress_death") <= 0.0:
+		push_error("saucer balance missing")
+		errors += 1
+	if relief.arr("saucer", "cost_gun").is_empty() or relief.arr("tower", "cost_meta").is_empty():
+		push_error("upgrade costs missing")
+		errors += 1
+	if relief.f("tower", "relief_wave") <= 0.0 or relief.f("tower", "stress_breach") <= 0.0:
+		push_error("tower balance missing")
+		errors += 1
+	if not FileAccess.file_exists("res://assets/minigames/autoslicer/audio/ogg/slice_soft_1.ogg"):
+		push_error("slicer ogg missing")
+		errors += 1
+	if not FileAccess.file_exists("res://assets/minigames/saucer/audio/ogg/laser_1.ogg"):
+		push_error("saucer ogg missing")
+		errors += 1
+	var atlas = atlas_script.new()
+	if not atlas.load_atlas(
+		"res://assets/minigames/saucer/atlas_saucer.png",
+		"res://assets/minigames/saucer/atlas_saucer.json"
+	):
+		push_error("saucer atlas failed")
+		return errors + 1
+	if atlas.count("alien_idle_sheet") != 4 or not atlas.has("farmer_walk_sheet"):
+		push_error("saucer atlas frames missing")
+		errors += 1
+	var idle: Array = drop.sheet("saucer", "player_idle_sheet", 64, 64, atlas, "alien_idle_sheet")
+	if idle.size() != 4:
+		push_error("drop-in fallback for the pilot should be 4 frames, got %d" % idle.size())
+		errors += 1
+	var v2 = atlas_script.new()
+	if not v2.load_atlas(
+		"res://assets/minigames/saucer/v2/atlas_saucer_v2.png",
+		"res://assets/minigames/saucer/v2/atlas_saucer_v2.json"
+	):
+		push_error("saucer v2 atlas failed")
+		errors += 1
+	elif v2.count("player_idle_sheet") != 32 or v2.count("player_run_sheet") != 48 or not v2.has("gun_ray_blaster"):
+		push_error("saucer v2 player or gun frames missing")
+		errors += 1
+	GameState.begin_day({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+	})
+	var slicer = load("res://scripts/minigames/slicer_game.gd").new()
+	add_child(slicer)
+	slicer.boot(null)
+	var pool_n: int = slicer.get_child_count()
+	var points_before: int = slicer.points
+	var stress_before: float = GameState.stress
+	relief.tick("slicer", 1.0)
+	slicer.debug_spawn_still()
+	if not slicer.debug_slice_first():
+		push_error("slicer had nothing to cut")
+		errors += 1
+	elif GameState.stress >= stress_before - 0.01:
+		push_error("a manual slice should lower stress")
+		errors += 1
+	elif slicer.points <= points_before:
+		push_error("a slice should add points")
+		errors += 1
+	var stress_mid: float = GameState.stress
+	slicer.set_autoplay(false)
+	slicer.debug_spawn_still()
+	slicer.set_process(true)
+	var waited := 0.0
+	var frames := 0
+	while waited < 1.2 and frames < 180:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+		frames += 1
+	if slicer.get_child_count() != pool_n:
+		push_error("slicer pool changed size")
+		errors += 1
+	if GameState.stress > stress_mid + 0.01:
+		push_error("a missed fruit raised stress")
+		errors += 1
+	slicer.set_process(false)
+	slicer.queue_free()
+	var saucer = load("res://scripts/minigames/saucer_game.gd").new()
+	add_child(saucer)
+	saucer.boot(null)
+	saucer.set_autoplay(false)
+	var grip: float = saucer.debug_grip_error()
+	if grip < 0.0 or grip > 1.0:
+		push_error("gun grip should sit on the hand, error %s" % str(grip))
+		errors += 1
+	saucer.debug_start()
+	relief.tick("saucer", 1.0)
+	var before_kill: float = GameState.stress
+	var enemy: int = saucer.debug_spawn_at(0, 200.0, 200.0)
+	saucer.debug_damage(enemy, 99999.0)
+	if enemy < 0 or GameState.stress >= before_kill - 0.01:
+		push_error("a saucer kill should relieve stress")
+		errors += 1
+	var meta_before: int = saucer.meta_xp()
+	saucer.debug_die()
+	if GameState.stress <= before_kill:
+		push_error("dying in the arena should add stress")
+		errors += 1
+	if saucer.last_gain < 1 or saucer.meta_xp() < meta_before + saucer.last_gain:
+		push_error("a finished run should bank long-term XP")
+		errors += 1
+	saucer.set_process(false)
+	saucer.queue_free()
+	var tower = load("res://scripts/minigames/td_game.gd").new()
+	add_child(tower)
+	tower.boot(null)
+	var before_breach: float = GameState.stress
+	tower.debug_breach()
+	if GameState.stress < before_breach + 1.0:
+		push_error("a breach should add stress")
+		errors += 1
+	var after_breach: float = GameState.stress
+	tower.debug_clear_wave()
+	if GameState.stress >= after_breach:
+		push_error("clearing a wave should relieve stress")
+		errors += 1
+	tower.set_process(false)
+	tower.queue_free()
+	SecondDisplay.ensure_screen()
+	var games = SecondDisplay.screen
+	if games == null:
+		push_error("second monitor did not build")
+		return errors + 1
+	var screen_id: int = games.get_instance_id()
+	UserSettings.set_monitor_mode("single")
+	UserSettings.set_monitor_mode("dual")
+	if SecondDisplay.screen == null or SecondDisplay.screen.get_instance_id() != screen_id:
+		push_error("switching monitor mode rebuilt the games")
+		errors += 1
+	SecondDisplay.fallback_message = ""
+	SecondDisplay.evaluate_screen_count(1)
+	if UserSettings.monitor_mode != "single":
+		push_error("one display should leave two-screen mode")
+		errors += 1
+	if SecondDisplay.fallback_message == "":
+		push_error("falling back should say why")
+		errors += 1
+	games.show_game("slicer")
+	SecondDisplay.show_desk()
+	var live = games.slicer
+	var ran: float = live._time
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if live._time <= ran:
+		push_error("the slicer stopped while the desk was showing")
+		errors += 1
+	games._show_picker()
+	return errors
 
 
 func _test_economy() -> int:

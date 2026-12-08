@@ -1,40 +1,52 @@
 extends Node
-## Opens a real OS second window (Knowledge Base + ticket mirror) on a chosen screen.
-## Content choice: dual-monitor helpdesk fantasy — primary = softphone/ticket workspace,
-## secondary = Northwave KB / SOP glance board with live ticket mirror.
-## Hold reparents the sorter into this window when it is open.
+## Second monitor: three stress games, either their own OS window or a slide-in page.
+## The hold sorter stays on the desk. SOP is a drawer on the game screen.
 
 signal hold_surface_lost
+signal strip_changed
+signal layout_changed
 
-const WIN_SIZE := Vector2i(960, 720)
+const WIN_SIZE := Vector2i(1100, 680)
 const OFFSET_SAME_SCREEN := Vector2i(48, 48)
 
-# Palette matches desk_hud
 const BG := Color("10161e")
 const PANEL := Color("1e2834")
-const PANEL_EDGE := Color("2a3848")
+const EDGE := Color("2a3848")
 const ACCENT := Color("3dba9c")
 const AMBER := Color("e0a030")
 const TEXT := Color("e6edf2")
 const MUTED := Color("8a9ba8")
-const TICKET_BG := Color("161e28")
+
+const _Screen = preload("res://scripts/minigames/minigame_screen.gd")
+
+var screen
+var strip_caller: String = "No caller"
+var strip_phase: String = "IDLE"
+var strip_patience: float = 1.0
+var strip_ringing: bool = false
+var strip_stress: float = 0.0
+var fallback_message: String = ""
+var force_window: bool = false
+var fallback_enabled: bool = true
+var suppress_prompt: bool = false
 
 var _window: Window
-var _ticket_id: Label
-var _ticket_caller: Label
-var _ticket_subject: Label
-var _phase_label: Label
-var _stress_label: Label
-var _score_label: Label
-var _status_label: Label
-var _sop_body: RichTextLabel
-var _split: HBoxContainer
-var _hold_wrap: Control
-var _hold_host: Control
-var _attached: Control
+var _window_root: Control
+var _host_layer: CanvasLayer
+var _host: Control
+var _tab_layer: CanvasLayer
+var _tab_desk: Button
+var _tab_games: Button
+var _toast_label: Label
+var _toast_left: float = 0.0
+var _prompt: Control
+var _prompt_open: bool = false
+var _view: String = "desk"
+var _ui_blocking: bool = false
+var _tween: Tween
+var _unplug: float = 0.0
+var _built: bool = false
 var _sop_text: String = ""
-
-# Mirrored call context
 var _ctx_ticket_id: String = "—"
 var _ctx_caller: String = "—"
 var _ctx_subject: String = "—"
@@ -44,14 +56,34 @@ var _ctx_dept: String = ""
 
 func _ready() -> void:
 	UserSettings.settings_changed.connect(_on_settings_changed)
-	GameState.stress_changed.connect(_on_stress)
-	GameState.score_changed.connect(_on_score)
-	# Apply after the main window exists.
-	call_deferred("_on_settings_changed")
+	_build_shell()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	call_deferred("_boot")
+
+
+func _process(delta: float) -> void:
+	if _toast_left > 0.0:
+		_toast_left -= delta
+		if _toast_left <= 0.0 and _toast_label:
+			_toast_label.visible = false
+	if screen:
+		screen.set_focused(_game_focused())
+	if DisplayServer.get_name() == "headless" or not fallback_enabled or force_window:
+		return
+	if not UserSettings.monitor_prompted:
+		return
+	_unplug += delta
+	if _unplug < 1.0:
+		return
+	_unplug = 0.0
+	if UserSettings.monitor_mode == "dual" and DisplayServer.get_screen_count() < 2:
+		evaluate_screen_count(DisplayServer.get_screen_count())
 
 
 func _exit_tree() -> void:
-	_close_window()
+	_hide_window()
 
 
 func update_call_context(
@@ -69,7 +101,8 @@ func update_call_context(
 	_ctx_dept = department
 	if sop != "":
 		_sop_text = sop
-	_refresh_mirror()
+	if strip_caller == "No caller" or strip_caller == "—":
+		push_strip(_ctx_caller, _ctx_phase, strip_patience, strip_ringing, strip_stress)
 
 
 func clear_call_context() -> void:
@@ -78,369 +111,557 @@ func clear_call_context() -> void:
 	_ctx_subject = "—"
 	_ctx_phase = "IDLE"
 	_ctx_dept = ""
-	_sop_text = _default_sop_bbcode()
+	_sop_text = ""
 	detach_hold()
-	_refresh_mirror()
+	push_strip("No caller", "IDLE", 1.0, false, GameState.stress)
 
 
 func hold_available() -> bool:
-	return _window != null and is_instance_valid(_window) and _window.visible and _hold_host != null
+	return false
 
 
-func attach_hold(node: Control) -> bool:
-	if node == null or not hold_available():
-		return false
-	if node.get_parent() != _hold_host:
-		if node.get_parent():
-			node.get_parent().remove_child(node)
-		_hold_host.add_child(node)
-	_attached = node
-	node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if _split:
-		_split.visible = false
-	if _hold_wrap:
-		_hold_wrap.visible = true
-	return true
+func attach_hold(_node: Control) -> bool:
+	return false
 
 
 func detach_hold() -> void:
-	if _attached and is_instance_valid(_attached):
-		var parent := _attached.get_parent()
-		if parent:
-			parent.remove_child(_attached)
-	_attached = null
-	_show_sop_split()
+	pass
 
 
-func _show_sop_split() -> void:
-	if _split:
-		_split.visible = true
-	if _hold_wrap:
-		_hold_wrap.visible = false
+func sop_text() -> String:
+	if _sop_text != "":
+		return _sop_text
+	var dept := (" · %s" % _ctx_dept) if _ctx_dept != "" else ""
+	if _ctx_ticket_id == "—" and _ctx_caller == "—":
+		return ""
+	return "[b]%s[/b]\n%s%s\n%s\n[color=#8a9ba8]%s[/color]" % [
+		_ctx_ticket_id, _ctx_caller, dept, _ctx_subject, _ctx_phase
+	]
+
+
+func push_strip(caller: String, phase: String, patience: float, ringing: bool, stress: float) -> void:
+	strip_caller = caller if caller != "" else "No caller"
+	strip_phase = phase if phase != "" else "IDLE"
+	strip_patience = clampf(patience, 0.0, 1.0)
+	strip_ringing = ringing
+	strip_stress = stress
+	strip_changed.emit()
+
+
+func toast(text: String) -> void:
+	fallback_message = text
+	if _toast_label == null:
+		return
+	_toast_label.text = text
+	_toast_label.visible = true
+	_toast_left = 3.4
+
+
+func set_ui_blocking(on: bool) -> void:
+	_ui_blocking = on
+
+
+func desk_is_split() -> bool:
+	if UserSettings.monitor_mode == "dual":
+		return false
+	if not UserSettings.monitor_prompted or not UserSettings.monitor_split:
+		return false
+	return _viewport_width() >= 1500.0
+
+
+func toggle_view() -> void:
+	if UserSettings.monitor_mode == "dual" and _window != null and is_instance_valid(_window) and _window.visible:
+		toast("Games are on the other display.")
+		return
+	_view = "desk" if _view == "monitor" else "monitor"
+	_layout_single(true)
+	layout_changed.emit()
+
+
+func show_monitor() -> void:
+	_view = "monitor"
+	_layout_single(false)
+	layout_changed.emit()
+
+
+func show_desk() -> void:
+	_view = "desk"
+	_layout_single(false)
+	layout_changed.emit()
+
+
+func toggle_mode() -> void:
+	if UserSettings.monitor_mode == "dual":
+		UserSettings.set_monitor_mode("single")
+	else:
+		UserSettings.set_monitor_mode("dual")
+
+
+func toggle_fullscreen() -> void:
+	if UserSettings.monitor_mode != "dual":
+		toast("Fullscreen applies to the second window.")
+	UserSettings.set_monitor_fullscreen(not UserSettings.monitor_fullscreen)
+
+
+func evaluate_screen_count(count: int) -> void:
+	if UserSettings.monitor_mode != "dual":
+		return
+	if count >= 2 or force_window:
+		return
+	var note := "Second display unplugged. Switched to one window."
+	fallback_message = note
+	UserSettings.set_monitor_mode("single")
+	toast(note)
+
+
+func ensure_screen() -> void:
+	_ensure_built()
+
+
+func window_image() -> Image:
+	if _window == null or not is_instance_valid(_window) or not _window.visible:
+		return null
+	var tex: ViewportTexture = _window.get_viewport().get_texture()
+	if tex == null:
+		return null
+	return tex.get_image()
+
+
+func apply_mode() -> void:
+	_ensure_built()
+	var headless := DisplayServer.get_name() == "headless"
+	if not UserSettings.monitor_prompted:
+		_hide_window()
+		_reparent(_host)
+		_layout_single(false)
+		layout_changed.emit()
+		return
+	var mode := UserSettings.monitor_mode
+	if mode != "dual":
+		mode = "single"
+	var count := DisplayServer.get_screen_count()
+	if mode == "dual" and not headless and not force_window and fallback_enabled and count < 2:
+		evaluate_screen_count(count)
+		return
+	if mode == "dual" and not headless and (force_window or count >= 1):
+		_open_window()
+		_reparent(_window_root)
+		_place_window()
+		_window.show()
+		_host.visible = false
+		_tab_layer.visible = false
+		if screen:
+			screen.set_rendering(true)
+	else:
+		_hide_window()
+		_host.visible = true
+		_tab_layer.visible = true
+		_reparent(_host)
+		_layout_single(false)
+	layout_changed.emit()
+
+
+func _boot() -> void:
+	_ensure_built()
+	var scene_path := ""
+	var current := get_tree().current_scene
+	if current != null:
+		scene_path = current.scene_file_path
+	var headless := DisplayServer.get_name() == "headless"
+	var skip := headless or suppress_prompt or UserSettings.monitor_prompted
+	if scene_path.ends_with("smoke.tscn") or scene_path.ends_with("shot_minigames.tscn") or scene_path.ends_with("shot_harness.tscn"):
+		skip = true
+	if not skip:
+		_show_prompt()
+	apply_mode()
 
 
 func _on_settings_changed() -> void:
-	if UserSettings.second_window_enabled:
-		_open_window()
-		_place_on_screen(UserSettings.second_screen_index)
+	apply_mode()
+
+
+func _on_viewport_resized() -> void:
+	if UserSettings.monitor_mode == "dual":
+		return
+	_layout_single(false)
+	layout_changed.emit()
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return
+	if key.keycode != KEY_TAB and key.physical_keycode != KEY_TAB:
+		return
+	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit:
+		return
+	if _prompt_open or _ui_blocking:
+		return
+	get_viewport().set_input_as_handled()
+	toggle_view()
+
+
+func _build_shell() -> void:
+	if _built:
+		return
+	_built = true
+	_host_layer = CanvasLayer.new()
+	_host_layer.layer = 40
+	add_child(_host_layer)
+	_host = Control.new()
+	_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_host_layer.add_child(_host)
+	screen = _Screen.new()
+	screen.name = "MinigameScreen"
+	_host.add_child(screen)
+	_tab_layer = CanvasLayer.new()
+	_tab_layer.layer = 45
+	add_child(_tab_layer)
+	var bar := HBoxContainer.new()
+	bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	bar.offset_left = -150.0
+	bar.offset_right = 150.0
+	bar.offset_top = 8.0
+	bar.offset_bottom = 40.0
+	bar.add_theme_constant_override("separation", 6)
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tab_layer.add_child(bar)
+	_tab_desk = _tab_button("Desk")
+	_tab_desk.pressed.connect(show_desk)
+	bar.add_child(_tab_desk)
+	_tab_games = _tab_button("Second monitor")
+	_tab_games.pressed.connect(show_monitor)
+	bar.add_child(_tab_games)
+	var toast_layer := CanvasLayer.new()
+	toast_layer.layer = 70
+	add_child(toast_layer)
+	_toast_label = Label.new()
+	_toast_label.visible = false
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_toast_label.offset_left = -280.0
+	_toast_label.offset_right = 280.0
+	_toast_label.offset_top = -72.0
+	_toast_label.offset_bottom = -36.0
+	_toast_label.add_theme_font_size_override("font_size", 14)
+	_toast_label.add_theme_color_override("font_color", TEXT)
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_layer.add_child(_toast_label)
+	_prompt = _build_prompt()
+	var prompt_layer := CanvasLayer.new()
+	prompt_layer.layer = 90
+	add_child(prompt_layer)
+	prompt_layer.add_child(_prompt)
+	_style_tabs()
+
+
+func _ensure_built() -> void:
+	if not _built:
+		_build_shell()
+
+
+func _build_prompt() -> Control:
+	var root := Control.new()
+	root.visible = false
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.06, 0.08, 0.78)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(560, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PANEL
+	sb.set_border_width_all(1)
+	sb.border_color = EDGE
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	panel.add_child(col)
+	var title := Label.new()
+	title.text = "Where should the games live?"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", TEXT)
+	col.add_child(title)
+	var note := Label.new()
+	note.text = "You can change this later in Settings, or with the button on the desk. The games keep their progress either way."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size", 13)
+	note.add_theme_color_override("font_color", MUTED)
+	col.add_child(note)
+	var dual := Button.new()
+	dual.text = "Two screens\nThe games open on another display. The desk stays here."
+	dual.custom_minimum_size = Vector2(0, 64)
+	dual.pressed.connect(func() -> void: _choose_mode("dual"))
+	col.add_child(dual)
+	var single := Button.new()
+	single.text = "One window\nTab, or the bar at the top, slides between the desk and the games."
+	single.custom_minimum_size = Vector2(0, 64)
+	single.pressed.connect(func() -> void: _choose_mode("single"))
+	col.add_child(single)
+	root.set_meta("dual", dual)
+	root.set_meta("single", single)
+	return root
+
+
+func _show_prompt() -> void:
+	if _prompt == null:
+		return
+	var prefer_dual := DisplayServer.get_screen_count() >= 2 or UserSettings.second_window_enabled or UserSettings.monitor_mode == "dual"
+	var dual: Button = _prompt.get_meta("dual")
+	var single: Button = _prompt.get_meta("single")
+	_style_choice(dual, prefer_dual)
+	_style_choice(single, not prefer_dual)
+	_prompt.visible = true
+	_prompt_open = true
+	if prefer_dual:
+		dual.grab_focus()
 	else:
-		_close_window()
+		single.grab_focus()
+
+
+func _choose_mode(mode: String) -> void:
+	_prompt_open = false
+	if _prompt:
+		_prompt.visible = false
+	UserSettings.set_monitor_mode(mode)
 
 
 func _open_window() -> void:
 	if _window != null and is_instance_valid(_window):
-		_refresh_mirror()
-		if not _window.visible:
-			_window.show()
 		return
-
 	_window = Window.new()
-	_window.title = "Northwave KB — Second Display"
+	_window.title = "Northwave — Second Monitor"
 	_window.size = WIN_SIZE
-	_window.min_size = Vector2i(640, 480)
+	_window.min_size = Vector2i(720, 480)
 	_window.unresizable = false
 	_window.transient = false
 	_window.exclusive = false
 	_window.close_requested.connect(_on_window_close_requested)
 	add_child(_window)
-	_build_content(_window)
-	_refresh_mirror()
-	_on_stress(GameState.stress)
-	_on_score(GameState.score)
-	_window.show()
+	_window_root = Control.new()
+	_window_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_window_root.name = "WindowRoot"
+	_window.add_child(_window_root)
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_window_root.add_child(bg)
 
 
-func _close_window() -> void:
-	if _window == null:
-		return
-	var had_hold := _attached != null and is_instance_valid(_attached)
-	if _attached and is_instance_valid(_attached):
-		var parent := _attached.get_parent()
-		if parent:
-			parent.remove_child(_attached)
-	_attached = null
-	if is_instance_valid(_window):
+func _hide_window() -> void:
+	if screen and _window_root and screen.get_parent() == _window_root:
+		_window_root.remove_child(screen)
+	if _window != null and is_instance_valid(_window):
 		_window.hide()
-		_window.queue_free()
-	_window = null
-	_ticket_id = null
-	_ticket_caller = null
-	_ticket_subject = null
-	_phase_label = null
-	_stress_label = null
-	_score_label = null
-	_status_label = null
-	_sop_body = null
-	_split = null
-	_hold_wrap = null
-	_hold_host = null
-	if had_hold:
-		hold_surface_lost.emit()
 
 
 func _on_window_close_requested() -> void:
-	# Closing the window via OS chrome turns the setting off and persists.
-	UserSettings.set_second_window_enabled(false)
+	UserSettings.set_monitor_mode("single")
+	toast("Second window closed. Games stay in this window.")
 
 
-func _place_on_screen(screen_index: int) -> void:
+func _place_window() -> void:
 	if _window == null or not is_instance_valid(_window):
 		return
 	var count := DisplayServer.get_screen_count()
 	if count <= 0:
 		return
-	var idx := clampi(screen_index, 0, count - 1)
+	var idx := clampi(UserSettings.second_screen_index, 0, count - 1)
+	if count >= 2 and not UserSettings.screen_chosen:
+		var primary := DisplayServer.get_primary_screen()
+		for i in count:
+			if i != primary:
+				idx = i
+				break
 	var screen_pos := DisplayServer.screen_get_position(idx)
 	var screen_size := DisplayServer.screen_get_size(idx)
-	var win_size := _window.size
-
 	_window.current_screen = idx
-
+	if UserSettings.monitor_fullscreen and count >= 1:
+		_window.mode = Window.MODE_FULLSCREEN
+		return
+	_window.mode = Window.MODE_WINDOWED
+	_window.size = WIN_SIZE
+	var win_size := _window.size
 	var pos: Vector2i
 	if count == 1:
-		# Same screen: offset so both windows stay usable.
-		var main_id := DisplayServer.MAIN_WINDOW_ID
-		var main_pos := DisplayServer.window_get_position(main_id)
+		var main_pos := DisplayServer.window_get_position(DisplayServer.MAIN_WINDOW_ID)
 		pos = main_pos + OFFSET_SAME_SCREEN
-		# Keep on-screen.
 		pos.x = clampi(pos.x, screen_pos.x, screen_pos.x + maxi(screen_size.x - win_size.x, 0))
 		pos.y = clampi(pos.y, screen_pos.y, screen_pos.y + maxi(screen_size.y - win_size.y, 0))
-		if _status_label:
-			_status_label.text = "Single display — window offset on the same screen."
 	else:
-		# Center on the chosen secondary (or any) screen.
 		pos = screen_pos + Vector2i(
 			maxi((screen_size.x - win_size.x) / 2, 24),
 			maxi((screen_size.y - win_size.y) / 2, 24)
 		)
-		if _status_label:
-			_status_label.text = "Placed on %s" % UserSettings.screen_label(idx)
-
 	_window.position = pos
 
 
-func _build_content(host: Window) -> void:
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	host.add_child(root)
-
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(bg)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	root.add_child(margin)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	margin.add_child(col)
-
-	# Header
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
-	col.add_child(header)
-
-	var brand_box := VBoxContainer.new()
-	brand_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brand_box.add_theme_constant_override("separation", 0)
-	var brand := Label.new()
-	brand.text = "NORTHWAVE KNOWLEDGE BASE"
-	brand.add_theme_font_size_override("font_size", 18)
-	brand.add_theme_color_override("font_color", ACCENT)
-	brand_box.add_child(brand)
-	var sub := Label.new()
-	sub.text = "Second monitor · SOP glance board · Floor 2"
-	sub.add_theme_font_size_override("font_size", 11)
-	sub.add_theme_color_override("font_color", MUTED)
-	brand_box.add_child(sub)
-	header.add_child(brand_box)
-
-	_phase_label = Label.new()
-	_phase_label.text = "IDLE"
-	_phase_label.add_theme_font_size_override("font_size", 13)
-	_phase_label.add_theme_color_override("font_color", AMBER)
-	header.add_child(_phase_label)
-
-	_stress_label = Label.new()
-	_stress_label.add_theme_font_size_override("font_size", 12)
-	_stress_label.add_theme_color_override("font_color", MUTED)
-	header.add_child(_stress_label)
-
-	_score_label = Label.new()
-	_score_label.add_theme_font_size_override("font_size", 12)
-	_score_label.add_theme_color_override("font_color", TEXT)
-	header.add_child(_score_label)
-
-	# Ticket mirror + SOP split
-	_split = HBoxContainer.new()
-	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_split.add_theme_constant_override("separation", 12)
-	col.add_child(_split)
-
-	_split.add_child(_build_ticket_mirror())
-	_split.add_child(_build_sop_panel())
-
-	_hold_wrap = VBoxContainer.new()
-	_hold_wrap.visible = false
-	_hold_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_hold_wrap.add_theme_constant_override("separation", 8)
-	var hold_title := Label.new()
-	hold_title.text = "CALLER ON HOLD — sort the side queue here"
-	hold_title.add_theme_font_size_override("font_size", 13)
-	hold_title.add_theme_color_override("font_color", AMBER)
-	_hold_wrap.add_child(hold_title)
-	_hold_host = Control.new()
-	_hold_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_hold_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hold_host.custom_minimum_size = Vector2(0, 360)
-	_hold_wrap.add_child(_hold_host)
-	col.add_child(_hold_wrap)
-
-	_status_label = Label.new()
-	_status_label.text = ""
-	_status_label.add_theme_font_size_override("font_size", 11)
-	_status_label.add_theme_color_override("font_color", MUTED)
-	col.add_child(_status_label)
-
-
-func _build_ticket_mirror() -> Control:
-	var panel := _panel()
-	panel.custom_minimum_size = Vector2(280, 0)
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
-	panel.add_child(margin)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	margin.add_child(v)
-
-	var hdr := Label.new()
-	hdr.text = "LIVE TICKET MIRROR"
-	hdr.add_theme_font_size_override("font_size", 11)
-	hdr.add_theme_color_override("font_color", MUTED)
-	v.add_child(hdr)
-
-	_ticket_id = Label.new()
-	_ticket_id.text = "—"
-	_ticket_id.add_theme_font_size_override("font_size", 26)
-	_ticket_id.add_theme_color_override("font_color", ACCENT)
-	v.add_child(_ticket_id)
-
-	_ticket_caller = Label.new()
-	_ticket_caller.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ticket_caller.add_theme_font_size_override("font_size", 15)
-	_ticket_caller.add_theme_color_override("font_color", TEXT)
-	v.add_child(_ticket_caller)
-
-	_ticket_subject = Label.new()
-	_ticket_subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ticket_subject.add_theme_font_size_override("font_size", 14)
-	_ticket_subject.add_theme_color_override("font_color", TEXT)
-	v.add_child(_ticket_subject)
-
-	var tip := Label.new()
-	tip.text = "\nGlance here while the softphone stays on your primary screen. Closing this window turns Second window off in Settings."
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.add_theme_font_size_override("font_size", 11)
-	tip.add_theme_color_override("font_color", Color(MUTED.r, MUTED.g, MUTED.b, 0.9))
-	v.add_child(tip)
-
-	return panel
-
-
-func _build_sop_panel() -> Control:
-	var panel := _panel()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
-	panel.add_child(margin)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	margin.add_child(v)
-
-	var hdr := Label.new()
-	hdr.text = "SOP / QUICK REFERENCE"
-	hdr.add_theme_font_size_override("font_size", 11)
-	hdr.add_theme_color_override("font_color", MUTED)
-	v.add_child(hdr)
-
-	_sop_body = RichTextLabel.new()
-	_sop_body.bbcode_enabled = true
-	_sop_body.fit_content = false
-	_sop_body.scroll_active = true
-	_sop_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_sop_body.add_theme_color_override("default_color", TEXT)
-	_sop_body.add_theme_font_size_override("normal_font_size", 14)
-	if _sop_text == "":
-		_sop_text = _default_sop_bbcode()
-	_sop_body.text = _sop_text
-	v.add_child(_sop_body)
-
-	return panel
-
-
-func _default_sop_bbcode() -> String:
-	return (
-		"[color=#3dba9c][b]NW-KB · Floor 2 index[/b][/color]\n\n"
-		+ "The live ticket replaces this page.\n\n"
-		+ "[b]Password / lockout[/b] — verify the name, then stale MFA or a retry lockout. Follow the list in order.\n"
-		+ "[b]Printer[/b] — stuck job at the head of the queue, not a dead unit.\n"
-		+ "[b]VPN / Wi-Fi[/b] — stale profile. A password reset is the trap if the browser still works.\n"
-		+ "[b]Software[/b] — approved Software Center package only.\n"
-		+ "[b]Nothing works[/b] — more than one system and more than one person is an incident. Escalate SEV-2. Do not reimage.\n\n"
-		+ "[color=#e0a030]Stress[/color]\n"
-		+ "Angry callers, wrong answers, and slow calls raise it. 100 rewinds the morning.\n"
-		+ "Hold from the softphone to sort the side queue here. Winning eases stress slowly. The caller gets impatient.\n\n"
-		+ "[color=#8a9ba8]Act on the primary softphone. This board is the glance copy.[/color]"
-	)
-
-
-func _panel() -> PanelContainer:
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = PANEL
-	sb.set_border_width_all(1)
-	sb.border_color = PANEL_EDGE
-	sb.set_corner_radius_all(4)
-	panel.add_theme_stylebox_override("panel", sb)
-	return panel
-
-
-func _refresh_mirror() -> void:
-	if _ticket_id == null:
+func _reparent(parent: Node) -> void:
+	if screen == null or parent == null:
 		return
-	_ticket_id.text = _ctx_ticket_id
-	var dept := (" · %s" % _ctx_dept) if _ctx_dept != "" else ""
-	_ticket_caller.text = "Caller: %s%s" % [_ctx_caller, dept]
-	_ticket_subject.text = "Subject: %s" % _ctx_subject
-	if _phase_label:
-		_phase_label.text = _ctx_phase
-	if _sop_body and _sop_text != "":
-		_sop_body.text = _sop_text
+	if screen.get_parent() == parent:
+		_fit_screen()
+		return
+	if screen.get_parent():
+		screen.get_parent().remove_child(screen)
+	parent.add_child(screen)
+	_fit_screen()
 
 
-func _on_stress(value: float) -> void:
-	if _stress_label:
-		_stress_label.text = "Stress %d" % int(value)
+func _fit_screen() -> void:
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.offset_left = 0
+	screen.offset_top = 0
+	screen.offset_right = 0
+	screen.offset_bottom = 0
 
 
-func _on_score(value: int) -> void:
-	if _score_label:
-		_score_label.text = "Score %d" % value
+func _layout_single(animate: bool) -> void:
+	if _host == null:
+		return
+	if UserSettings.monitor_mode == "dual" and _window != null and is_instance_valid(_window) and _window.visible:
+		_host.visible = false
+		if _tab_layer:
+			_tab_layer.visible = false
+		return
+	_host.visible = true
+	if _tab_layer:
+		_tab_layer.visible = true
+	_style_tabs()
+	if desk_is_split():
+		_kill_tween()
+		if _tab_layer:
+			_tab_layer.visible = false
+		_host.anchor_left = 0.5
+		_host.anchor_right = 1.0
+		_host.anchor_top = 0.0
+		_host.anchor_bottom = 1.0
+		_host.offset_left = 0.0
+		_host.offset_top = 0.0
+		_host.offset_right = 0.0
+		_host.offset_bottom = 0.0
+		_host.mouse_filter = Control.MOUSE_FILTER_STOP
+		if screen:
+			screen.set_rendering(true)
+		return
+	_host.anchor_left = 0.0
+	_host.anchor_right = 1.0
+	_host.anchor_top = 0.0
+	_host.anchor_bottom = 1.0
+	_host.offset_top = 0.0
+	_host.offset_bottom = 0.0
+	var width := _viewport_width()
+	var target := 0.0 if _view == "monitor" else width
+	if _view == "monitor":
+		_host.mouse_filter = Control.MOUSE_FILTER_STOP
+		if screen:
+			screen.set_rendering(true)
+	else:
+		_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not animate:
+		_kill_tween()
+		_host.offset_left = target
+		_host.offset_right = target
+		if _view != "monitor" and screen and not desk_is_split():
+			screen.set_rendering(false)
+		return
+	_kill_tween()
+	_tween = create_tween()
+	_tween.tween_property(_host, "offset_left", target, 0.28)
+	_tween.parallel().tween_property(_host, "offset_right", target, 0.28)
+	if _view != "monitor":
+		_tween.finished.connect(_on_slid_to_desk)
+
+
+func _on_slid_to_desk() -> void:
+	if _view == "desk" and not desk_is_split() and screen:
+		screen.set_rendering(false)
+
+
+func _kill_tween() -> void:
+	if _tween and _tween.is_valid():
+		_tween.kill()
+	_tween = null
+
+
+func _game_focused() -> bool:
+	if _ui_blocking or _prompt_open:
+		return false
+	if _window != null and is_instance_valid(_window) and _window.visible:
+		return _window.has_focus()
+	return desk_is_split() or _view == "monitor"
+
+
+func _viewport_width() -> float:
+	var vp := get_viewport()
+	if vp == null:
+		return 1280.0
+	return vp.get_visible_rect().size.x
+
+
+func _style_tabs() -> void:
+	var split := desk_is_split()
+	_paint_tab(_tab_desk, _view == "desk" or split)
+	_paint_tab(_tab_games, _view == "monitor" or split)
+
+
+func _paint_tab(btn: Button, on: bool) -> void:
+	if btn == null:
+		return
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("121820")
+	normal.set_border_width_all(1)
+	normal.border_color = ACCENT if on else EDGE
+	normal.set_corner_radius_all(4)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	normal.content_margin_top = 4
+	normal.content_margin_bottom = 4
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", normal)
+	btn.add_theme_stylebox_override("pressed", normal)
+	btn.add_theme_color_override("font_color", ACCENT if on else TEXT)
+
+
+func _tab_button(text: String) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", 13)
+	return btn
+
+
+func _style_choice(btn: Button, picked: bool) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = PANEL
+	normal.set_border_width_all(2)
+	normal.border_color = ACCENT if picked else EDGE
+	normal.set_corner_radius_all(6)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	normal.content_margin_top = 8
+	normal.content_margin_bottom = 8
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", normal)
+	btn.add_theme_stylebox_override("pressed", normal)
+	btn.add_theme_color_override("font_color", TEXT)
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -1,0 +1,237 @@
+{
+ "gun_ray_blaster_1": {
+  "dur": 0.22,
+  "peak_db": -3.28,
+  "rms_db": -10.05,
+  "clipped": false
+ },
+ "gun_ray_blaster_1_lo": {
+  "dur": 0.248,
+  "peak_db": -2.92,
+  "rms_db": -9.99,
+  "clipped": false
+ },
+ "gun_ray_blaster_1_hi": {
+  "dur": 0.196,
+  "peak_db": -3.34,
+  "rms_db": -10.0,
+  "clipped": false
+ },
+ "gun_ray_blaster_2": {
+  "dur": 0.22,
+  "peak_db": -1.93,
+  "rms_db": -9.99,
+  "clipped": false
+ },
+ "gun_ray_blaster_2_lo": {
+  "dur": 0.248,
+  "peak_db": -1.73,
+  "rms_db": -9.95,
+  "clipped": false
+ },
+ "gun_ray_blaster_2_hi": {
+  "dur": 0.196,
+  "peak_db": -2.82,
+  "rms_db": -9.99,
+  "clipped": false
+ },
+ "gun_ray_blaster_3": {
+  "dur": 0.22,
+  "peak_db": -1.5,
+  "rms_db": -9.96,
+  "clipped": false
+ },
+ "gun_ray_blaster_3_lo": {
+  "dur": 0.248,
+  "peak_db": -2.47,
+  "rms_db": -9.98,
+  "clipped": false
+ },
+ "gun_ray_blaster_3_hi": {
+  "dur": 0.196,
+  "peak_db": -2.66,
+  "rms_db": -9.99,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_1": {
+  "dur": 0.454,
+  "peak_db": -5.59,
+  "rms_db": -9.11,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_1_lo": {
+  "dur": 0.51,
+  "peak_db": -2.74,
+  "rms_db": -8.99,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_1_hi": {
+  "dur": 0.404,
+  "peak_db": -4.14,
+  "rms_db": -9.07,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_2": {
+  "dur": 0.454,
+  "peak_db": -5.57,
+  "rms_db": -9.14,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_2_lo": {
+  "dur": 0.51,
+  "peak_db": -3.11,
+  "rms_db": -9.01,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_2_hi": {
+  "dur": 0.404,
+  "peak_db": -3.61,
+  "rms_db": -9.05,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_3": {
+  "dur": 0.454,
+  "peak_db": -5.65,
+  "rms_db": -9.06,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_3_lo": {
+  "dur": 0.51,
+  "peak_db": -2.56,
+  "rms_db": -8.95,
+  "clipped": false
+ },
+ "gun_plasma_shotgun_3_hi": {
+  "dur": 0.404,
+  "peak_db": -3.62,
+  "rms_db": -9.03,
+  "clipped": false
+ },
+ "beam_disintegrator_loop": {
+  "dur": 2.0,
+  "peak_db": -12.79,
+  "rms_db": -6.25,
+  "clipped": false,
+  "loop": true
+ },
+ "beam_disintegrator_start": {
+  "dur": 0.3,
+  "peak_db": -10.15,
+  "rms_db": -14.04,
+  "clipped": false
+ },
+ "beam_disintegrator_end": {
+  "dur": 0.35,
+  "peak_db": -6.79,
+  "rms_db": -16.8,
+  "clipped": false
+ },
+ "xp_pickup_s": {
+  "dur": 0.404,
+  "peak_db": -9.32,
+  "rms_db": -10.18,
+  "clipped": false
+ },
+ "xp_pickup_s_lo": {
+  "dur": 0.454,
+  "peak_db": -9.31,
+  "rms_db": -10.15,
+  "clipped": false
+ },
+ "xp_pickup_s_hi": {
+  "dur": 0.359,
+  "peak_db": -9.32,
+  "rms_db": -10.14,
+  "clipped": false
+ },
+ "xp_pickup_m": {
+  "dur": 0.404,
+  "peak_db": -9.3,
+  "rms_db": -10.14,
+  "clipped": false
+ },
+ "xp_pickup_m_lo": {
+  "dur": 0.454,
+  "peak_db": -9.32,
+  "rms_db": -10.12,
+  "clipped": false
+ },
+ "xp_pickup_m_hi": {
+  "dur": 0.359,
+  "peak_db": -9.3,
+  "rms_db": -10.11,
+  "clipped": false
+ },
+ "xp_pickup_l": {
+  "dur": 0.404,
+  "peak_db": -9.07,
+  "rms_db": -10.11,
+  "clipped": false
+ },
+ "xp_pickup_l_lo": {
+  "dur": 0.454,
+  "peak_db": -9.14,
+  "rms_db": -10.08,
+  "clipped": false
+ },
+ "xp_pickup_l_hi": {
+  "dur": 0.359,
+  "peak_db": -9.2,
+  "rms_db": -10.03,
+  "clipped": false
+ },
+ "levelup_fanfare": {
+  "dur": 2.719,
+  "peak_db": -4.89,
+  "rms_db": -6.48,
+  "clipped": false
+ },
+ "pickup_saucer_activate": {
+  "dur": 1.866,
+  "peak_db": -5.58,
+  "rms_db": -13.64,
+  "clipped": false
+ },
+ "pickup_beacon_activate": {
+  "dur": 2.447,
+  "peak_db": -5.63,
+  "rms_db": -9.71,
+  "clipped": false
+ },
+ "pickup_mech_activate": {
+  "dur": 1.054,
+  "peak_db": -1.5,
+  "rms_db": -9.82,
+  "clipped": false
+ },
+ "pickup_rapidfire_activate": {
+  "dur": 0.739,
+  "peak_db": -8.25,
+  "rms_db": -15.36,
+  "clipped": false
+ },
+ "mech_footstep_1": {
+  "dur": 0.404,
+  "peak_db": -2.68,
+  "rms_db": -9.94,
+  "clipped": false
+ },
+ "mech_footstep_2": {
+  "dur": 0.404,
+  "peak_db": -3.01,
+  "rms_db": -9.91,
+  "clipped": false
+ },
+ "mech_footstep_3": {
+  "dur": 0.404,
+  "peak_db": -2.75,
+  "rms_db": -9.91,
+  "clipped": false
+ },
+ "mech_footstep_4": {
+  "dur": 0.404,
+  "peak_db": -2.44,
+  "rms_db": -10.06,
+  "clipped": false
+ }
+}
