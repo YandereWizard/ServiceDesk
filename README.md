@@ -82,7 +82,7 @@ data/shift_monday.json  # the 8-call queue + bench variants
 data/calls/             # one JSON per caller
 data/voice/manifest.json
 audio/calls/<voice_dir>/<line_id>.ogg
-assets/art/             # swap-in portraits, desk, icons (see ART_ASSETS.md)
+assets/art/             # title, desk, death, portraits, grades, stress frame (ART_ASSETS.md)
 tools/generate_call_tts.py
 tools/build_day_content.py
 ```

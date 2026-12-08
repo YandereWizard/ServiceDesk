@@ -2,6 +2,8 @@ extends Control
 class_name DaySummary
 ## Clock-out card: base pay, call bonuses, bank, and the walk to $3M.
 
+const _Art = preload("res://scripts/art_library.gd")
+
 signal clocked_out
 
 const BG := Color("121820")
@@ -19,6 +21,10 @@ func setup(payload: Dictionary) -> void:
 	bg.color = BG
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(bg)
+	var backdrop: TextureRect = _Art.make_backdrop("bg_office_desk.png")
+	if backdrop != null:
+		backdrop.modulate = Color(1, 1, 1, 0.45)
+		add_child(backdrop)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -51,7 +57,19 @@ func setup(payload: Dictionary) -> void:
 	var goal := int(payload.get("retirement_goal", 3000000))
 	var days := int(payload.get("days_completed", 0))
 
+	var pay_row := HBoxContainer.new()
+	pay_row.add_theme_constant_override("separation", 10)
+	var money: Texture2D = _Art.load_texture("icons/icon_money.png")
+	if money != null:
+		var money_icon := TextureRect.new()
+		money_icon.texture = money
+		money_icon.custom_minimum_size = Vector2(40, 40)
+		money_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		money_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		money_icon.size_flags_vertical = SIZE_SHRINK_CENTER
+		pay_row.add_child(money_icon)
 	var pay := Label.new()
+	pay.size_flags_horizontal = SIZE_EXPAND_FILL
 	pay.text = "Base %s    +    call bonuses %s    =    today %s\nBank %s    ·    days clocked out %d    ·    floor clock %s" % [
 		GameState.money(base_pay),
 		GameState.money(bonus),
@@ -62,7 +80,8 @@ func setup(payload: Dictionary) -> void:
 	]
 	pay.add_theme_font_size_override("font_size", 15)
 	pay.add_theme_color_override("font_color", TEXT)
-	col.add_child(pay)
+	pay_row.add_child(pay)
+	col.add_child(pay_row)
 
 	var bar := ProgressBar.new()
 	bar.min_value = 0
@@ -126,8 +145,12 @@ func _grades_bbcode(grades: Variant) -> String:
 		if typeof(item) != TYPE_DICTIONARY:
 			continue
 		var g: Dictionary = item
-		out += "[color=#e0a030][b]%s[/b][/color]  %s  %s  %s  +%s\n" % [
-			str(g.get("letter", "?")),
+		var letter := str(g.get("letter", "?"))
+		var badge := "res://assets/art/%s" % str(_Art.grade_badge_rel(letter))
+		var mark := "[img=28x28]%s[/img]  " % badge if FileAccess.file_exists(badge) else ""
+		out += "%s[color=#e0a030][b]%s[/b][/color]  %s  %s  %s  +%s\n" % [
+			mark,
+			letter,
 			str(g.get("ticket_id", "")),
 			str(g.get("caller_name", "")),
 			str(g.get("title", "")),

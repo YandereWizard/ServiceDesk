@@ -23,6 +23,9 @@ var _running: bool = false
 var _card_label: Label
 var _status: Label
 var _patience: ProgressBar
+var _bubble: TextureRect
+var _bubble_idle: Texture2D
+var _bubble_popped: Texture2D
 
 
 func _ready() -> void:
@@ -47,6 +50,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _lock > 0.0:
 		_lock = maxf(_lock - delta, 0.0)
+		if _lock == 0.0 and _bubble != null and _bubble_idle != null:
+			_bubble.texture = _bubble_idle
 
 
 func begin() -> void:
@@ -93,21 +98,40 @@ func _on_bin(bin_id: String) -> void:
 		_index += 1
 		sorted_ok.emit()
 		_show_card()
+		if _bubble != null and _bubble_popped != null:
+			_bubble.texture = _bubble_popped
 	else:
 		sorted_bad.emit()
 
 
 func _build() -> void:
+	var mat: TextureRect = _ArtLibrary.make_backdrop("minigame/bg_hold.png")
+	if mat != null:
+		add_child(mat)
+
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	v.add_theme_constant_override("separation", 8)
 	add_child(v)
 
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 8)
 	var title := Label.new()
 	title.text = "HOLD — SIDE QUEUE"
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 12)
 	title.add_theme_color_override("font_color", AMBER)
-	v.add_child(title)
+	title_row.add_child(title)
+	_bubble_idle = _ArtLibrary.load_texture("minigame/bubble.png")
+	_bubble_popped = _ArtLibrary.load_texture("minigame/bubble_popped.png")
+	if _bubble_idle != null:
+		_bubble = TextureRect.new()
+		_bubble.texture = _bubble_idle
+		_bubble.custom_minimum_size = Vector2(36, 36)
+		_bubble.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_bubble.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		title_row.add_child(_bubble)
+	v.add_child(title_row)
 
 	_patience = ProgressBar.new()
 	_patience.min_value = 0
@@ -127,7 +151,7 @@ func _build() -> void:
 
 	var card := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = PANEL
+	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, 0.82)
 	sb.set_border_width_all(1)
 	sb.border_color = EDGE
 	sb.set_corner_radius_all(4)

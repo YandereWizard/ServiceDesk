@@ -92,6 +92,8 @@ var _mood_label: Label
 var _portrait: TextureRect
 var _portrait_fallback: ColorRect
 var _portrait_initials: Label
+var _incoming_portrait: TextureRect
+var _issue_icon: TextureRect
 var _sop_view: RichTextLabel
 
 var _dialogue: RichTextLabel
@@ -306,6 +308,7 @@ func _populate_ticket() -> void:
 	if _sop_view:
 		_sop_view.text = _CallData.sop_bbcode(_call)
 	_apply_portrait()
+	_apply_issue_icon()
 	_sync_second_display()
 
 
@@ -319,6 +322,9 @@ func _apply_portrait() -> void:
 	if tex != null:
 		_portrait.texture = tex
 		_portrait.visible = true
+		if _incoming_portrait:
+			_incoming_portrait.texture = tex
+			_incoming_portrait.visible = true
 		if _portrait_fallback:
 			_portrait_fallback.visible = false
 		if _portrait_initials:
@@ -326,6 +332,9 @@ func _apply_portrait() -> void:
 	else:
 		_portrait.texture = null
 		_portrait.visible = false
+		if _incoming_portrait:
+			_incoming_portrait.texture = null
+			_incoming_portrait.visible = false
 		if _portrait_fallback:
 			_portrait_fallback.visible = true
 			_portrait_fallback.color = _ArtLibrary.personality_color(str(_call.get("personality", "calm")))
@@ -421,6 +430,17 @@ func _on_decline_pressed() -> void:
 	else:
 		_busy = false
 		_enter_ring()
+
+
+func _apply_issue_icon() -> void:
+	if _issue_icon == null:
+		return
+	var rel := str(_ArtLibrary.issue_icon_rel(str(_call.get("call_type", ""))))
+	var tex: Texture2D = _ArtLibrary.load_texture(rel) if rel != "" else null
+	_issue_icon.texture = tex
+	_issue_icon.visible = tex != null
+	if _issue_icon.get_parent():
+		_issue_icon.get_parent().visible = tex != null
 
 
 func _enter_greet() -> void:
@@ -820,20 +840,40 @@ func _show_grade_card(grade: Dictionary) -> void:
 	_cached_grade = grade
 	var body: VBoxContainer = _grade_panel.get_node("Margin/VBox")
 	_clear_container(body)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var badge_rel := str(_ArtLibrary.grade_badge_rel(str(grade.get("letter", ""))))
+	var badge_tex: Texture2D = _ArtLibrary.load_texture(badge_rel)
+	if badge_tex != null:
+		var badge := TextureRect.new()
+		badge.texture = badge_tex
+		badge.custom_minimum_size = Vector2(72, 72)
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		head.add_child(badge)
+	var head_text := VBoxContainer.new()
+	head_text.size_flags_horizontal = SIZE_EXPAND_FILL
+	head_text.alignment = BoxContainer.ALIGNMENT_CENTER
 	var title := Label.new()
 	title.text = "%s — %s" % [str(grade.get("ticket_id", "")), str(grade.get("title", ""))]
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", TEXT)
-	body.add_child(title)
+	head_text.add_child(title)
 	var letter := Label.new()
-	letter.text = "%s   ·   QA %d   ·   %s" % [
-		str(grade.get("letter", "?")),
-		int(grade.get("points", 0)),
-		GameState.money(int(grade.get("bonus", 0))),
-	]
-	letter.add_theme_font_size_override("font_size", 28)
+	var letter_name := str(grade.get("letter", "?"))
+	if badge_tex != null:
+		letter.text = "QA %d   ·   %s" % [int(grade.get("points", 0)), GameState.money(int(grade.get("bonus", 0)))]
+	else:
+		letter.text = "%s   ·   QA %d   ·   %s" % [
+			letter_name,
+			int(grade.get("points", 0)),
+			GameState.money(int(grade.get("bonus", 0))),
+		]
+	letter.add_theme_font_size_override("font_size", 22)
 	letter.add_theme_color_override("font_color", AMBER)
-	body.add_child(letter)
+	head_text.add_child(letter)
+	head.add_child(head_text)
+	body.add_child(head)
 	var reasons: Array = grade.get("reasons", [])
 	for reason in reasons:
 		var line := Label.new()
@@ -1124,14 +1164,8 @@ func _build_ui() -> void:
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	bg.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(bg)
-	var art: Texture2D = _ArtLibrary.load_texture("bg_office_desk.png")
-	if art != null:
-		var backdrop := TextureRect.new()
-		backdrop.texture = art
-		backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		backdrop.mouse_filter = MOUSE_FILTER_IGNORE
+	var backdrop: TextureRect = _ArtLibrary.make_backdrop("bg_office_desk.png")
+	if backdrop != null:
 		add_child(backdrop)
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -1178,6 +1212,7 @@ func _build_top_bar() -> Control:
 	_floor_label.add_theme_font_size_override("font_size", 14)
 	_floor_label.add_theme_color_override("font_color", TEXT)
 	mid.add_child(_floor_label)
+	_try_icon(mid, "icons/icon_money.png", 18)
 	_economy_label = Label.new()
 	_economy_label.text = "Bonus $0 · Bank $0"
 	_economy_label.add_theme_font_size_override("font_size", 13)
@@ -1222,22 +1257,47 @@ func _build_stress_row() -> Control:
 	_stress_label.add_theme_font_size_override("font_size", 12)
 	_stress_label.add_theme_color_override("font_color", MUTED)
 	row.add_child(_stress_label)
+	var gauge := Control.new()
+	gauge.size_flags_horizontal = SIZE_EXPAND_FILL
+	gauge.custom_minimum_size = Vector2(240, 36)
 	_stress_bar = ProgressBar.new()
 	_stress_bar.min_value = 0
 	_stress_bar.max_value = 100
 	_stress_bar.value = 16
 	_stress_bar.show_percentage = false
-	_stress_bar.size_flags_horizontal = SIZE_EXPAND_FILL
-	_stress_bar.custom_minimum_size = Vector2(180, 14)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = ACCENT
-	fill.set_corner_radius_all(2)
+	fill.set_corner_radius_all(1)
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = PANEL_EDGE
-	bg_sb.set_corner_radius_all(2)
+	bg_sb.bg_color = Color("121820")
+	bg_sb.set_corner_radius_all(1)
 	_stress_bar.add_theme_stylebox_override("fill", fill)
 	_stress_bar.add_theme_stylebox_override("background", bg_sb)
-	row.add_child(_stress_bar)
+	var frame_tex: Texture2D = _ArtLibrary.load_texture("stress_meter_frame.png")
+	if frame_tex != null:
+		# Hollow measured from the frame: ~2% sides, 22% top, fill ends above the tick rail.
+		_stress_bar.anchor_left = 0.02
+		_stress_bar.anchor_right = 0.98
+		_stress_bar.anchor_top = 0.22
+		_stress_bar.anchor_bottom = 0.70
+		_stress_bar.offset_left = 0
+		_stress_bar.offset_top = 0
+		_stress_bar.offset_right = 0
+		_stress_bar.offset_bottom = 0
+		gauge.add_child(_stress_bar)
+		var frame := TextureRect.new()
+		frame.texture = frame_tex
+		frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		frame.stretch_mode = TextureRect.STRETCH_SCALE
+		frame.mouse_filter = MOUSE_FILTER_IGNORE
+		gauge.add_child(frame)
+	else:
+		_stress_bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_stress_bar.offset_top = 10
+		_stress_bar.offset_bottom = -10
+		gauge.add_child(_stress_bar)
+	row.add_child(gauge)
 	return row
 
 
@@ -1258,6 +1318,13 @@ func _build_incoming_control() -> Control:
 	_ring_dot.color = RING_GLOW
 	_ring_dot.size_flags_vertical = SIZE_SHRINK_CENTER
 	h.add_child(_ring_dot)
+	_incoming_portrait = TextureRect.new()
+	_incoming_portrait.custom_minimum_size = Vector2(36, 36)
+	_incoming_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_incoming_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_incoming_portrait.size_flags_vertical = SIZE_SHRINK_CENTER
+	_incoming_portrait.visible = false
+	h.add_child(_incoming_portrait)
 	var text_col := VBoxContainer.new()
 	text_col.size_flags_horizontal = SIZE_EXPAND_FILL
 	text_col.add_theme_constant_override("separation", 0)
@@ -1363,11 +1430,32 @@ func _build_ticket_panel() -> Control:
 	who_text.add_child(_mood_label)
 	who.add_child(who_text)
 	v.add_child(who)
+	var id_row := HBoxContainer.new()
+	id_row.add_theme_constant_override("separation", 8)
+	var icon_plate := PanelContainer.new()
+	icon_plate.size_flags_vertical = SIZE_SHRINK_CENTER
+	var icon_sb := StyleBoxFlat.new()
+	icon_sb.bg_color = Color("243044")
+	icon_sb.set_corner_radius_all(4)
+	icon_sb.content_margin_left = 3
+	icon_sb.content_margin_right = 3
+	icon_sb.content_margin_top = 3
+	icon_sb.content_margin_bottom = 3
+	icon_plate.add_theme_stylebox_override("panel", icon_sb)
+	_issue_icon = TextureRect.new()
+	_issue_icon.custom_minimum_size = Vector2(32, 32)
+	_issue_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_issue_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_issue_icon.visible = false
+	icon_plate.add_child(_issue_icon)
+	id_row.add_child(icon_plate)
 	_ticket_id = Label.new()
 	_ticket_id.text = "NW-——"
+	_ticket_id.size_flags_horizontal = SIZE_EXPAND_FILL
 	_ticket_id.add_theme_font_size_override("font_size", 22)
 	_ticket_id.add_theme_color_override("font_color", ACCENT)
-	v.add_child(_ticket_id)
+	id_row.add_child(_ticket_id)
+	v.add_child(id_row)
 	_ticket_dept = Label.new()
 	_ticket_dept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ticket_dept.add_theme_font_size_override("font_size", 12)
@@ -1651,7 +1739,7 @@ func _try_icon(parent: Node, rel: String, size: float) -> void:
 func _panel_container() -> PanelContainer:
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, 0.96)
+	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, 0.90)
 	sb.set_border_width_all(1)
 	sb.border_color = PANEL_EDGE
 	sb.set_corner_radius_all(4)

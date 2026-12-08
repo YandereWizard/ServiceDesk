@@ -12,6 +12,8 @@ const TEXT := Color("e8eef2")
 const MUTED := Color("9aadb8")
 const TICKET_BG := Color("161e28")
 
+const _Art = preload("res://scripts/art_library.gd")
+
 var _settings: CanvasLayer
 
 
@@ -41,6 +43,9 @@ func _build_ui() -> void:
 	bg.color = BG
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(bg)
+	var backdrop: TextureRect = _Art.make_backdrop("bg_title.png")
+	if backdrop != null:
+		add_child(backdrop)
 
 	var gear := Button.new()
 	gear.text = "Settings"
@@ -54,21 +59,27 @@ func _build_ui() -> void:
 	gear.pressed.connect(_open_settings)
 	add_child(gear)
 
-	# Soft desk atmosphere — radial-ish wash via layered rects
-	var wash := ColorRect.new()
-	wash.color = Color(0.18, 0.28, 0.34, 0.45)
-	wash.set_anchors_preset(PRESET_TOP_WIDE)
-	wash.offset_bottom = 280.0
-	add_child(wash)
+	var plate := PanelContainer.new()
+	plate.set_anchors_and_offsets_preset(PRESET_CENTER)
+	plate.offset_left = -400.0
+	plate.offset_right = 400.0
+	plate.offset_top = -250.0
+	plate.offset_bottom = 270.0
+	var plate_sb := StyleBoxFlat.new()
+	plate_sb.bg_color = Color(0.07, 0.09, 0.12, 0.72)
+	plate_sb.set_border_width_all(1)
+	plate_sb.border_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.35)
+	plate_sb.set_corner_radius_all(6)
+	plate_sb.content_margin_left = 28
+	plate_sb.content_margin_right = 28
+	plate_sb.content_margin_top = 22
+	plate_sb.content_margin_bottom = 22
+	plate.add_theme_stylebox_override("panel", plate_sb)
+	add_child(plate)
 
 	var center := VBoxContainer.new()
-	center.set_anchors_and_offsets_preset(PRESET_CENTER)
-	center.offset_left = -360.0
-	center.offset_right = 360.0
-	center.offset_top = -230.0
-	center.offset_bottom = 250.0
 	center.add_theme_constant_override("separation", 16)
-	add_child(center)
+	plate.add_child(center)
 
 	var brand := Label.new()
 	brand.text = "SERVICE DESK"
@@ -96,16 +107,28 @@ func _build_ui() -> void:
 	pitch.add_theme_color_override("font_color", TEXT)
 	center.add_child(pitch)
 
+	var bank_row := HBoxContainer.new()
+	bank_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	bank_row.add_theme_constant_override("separation", 8)
+	var money: Texture2D = _Art.load_texture("icons/icon_money.png")
+	if money != null:
+		var money_icon := TextureRect.new()
+		money_icon.texture = money
+		money_icon.custom_minimum_size = Vector2(22, 22)
+		money_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		money_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		money_icon.size_flags_vertical = SIZE_SHRINK_CENTER
+		bank_row.add_child(money_icon)
 	var bank := Label.new()
 	bank.text = "Bank %s  ·  %d days clocked out  ·  goal %s" % [
 		GameState.money(GameState.bank),
 		GameState.days_completed,
 		GameState.money(GameState.retirement_goal),
 	]
-	bank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bank.add_theme_font_size_override("font_size", 14)
 	bank.add_theme_color_override("font_color", TEXT)
-	center.add_child(bank)
+	bank_row.add_child(bank)
+	center.add_child(bank_row)
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 12)

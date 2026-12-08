@@ -2,6 +2,8 @@ extends Control
 class_name DeathScreen
 ## Stress hit 100. This morning rewinds. Finished days stay in the bank.
 
+const _Art = preload("res://scripts/art_library.gd")
+
 signal restart_morning
 
 const BG := Color("1a1012")
@@ -19,6 +21,9 @@ func setup(payload: Dictionary) -> void:
 	bg.color = BG
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(bg)
+	var backdrop: TextureRect = _Art.make_backdrop("death_screen.png")
+	if backdrop != null:
+		add_child(backdrop)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -28,9 +33,21 @@ func setup(payload: Dictionary) -> void:
 	margin.add_theme_constant_override("margin_bottom", 28)
 	add_child(margin)
 
+	var plate := PanelContainer.new()
+	plate.size_flags_vertical = SIZE_SHRINK_BEGIN
+	var plate_sb := StyleBoxFlat.new()
+	plate_sb.bg_color = Color(0.08, 0.05, 0.06, 0.62)
+	plate_sb.set_corner_radius_all(6)
+	plate_sb.content_margin_left = 16
+	plate_sb.content_margin_right = 16
+	plate_sb.content_margin_top = 12
+	plate_sb.content_margin_bottom = 12
+	plate.add_theme_stylebox_override("panel", plate_sb)
+	margin.add_child(plate)
+
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
-	margin.add_child(col)
+	plate.add_child(col)
 
 	var kicker := Label.new()
 	kicker.text = "STRESS 100"
@@ -67,7 +84,7 @@ func setup(payload: Dictionary) -> void:
 	var log := RichTextLabel.new()
 	log.bbcode_enabled = true
 	log.scroll_active = true
-	log.size_flags_vertical = SIZE_EXPAND_FILL
+	log.custom_minimum_size = Vector2(0, 48)
 	log.add_theme_color_override("default_color", TEXT)
 	log.add_theme_font_size_override("normal_font_size", 14)
 	log.text = _lost_bbcode(payload.get("lost_grades", []))

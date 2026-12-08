@@ -15,6 +15,9 @@ def chunk(tag: bytes, data: bytes) -> bytes:
 
 
 def write_png(path: Path, w: int, h: int, pixels: bytes) -> None:
+    # Never clobber a file that is already there. Real art shares these paths.
+    if path.exists():
+        return
     raw = b"".join(b"\x00" + pixels[y * w * 4 : (y + 1) * w * 4] for y in range(h))
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
     data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
@@ -106,6 +109,8 @@ def background(path: Path) -> None:
 
 
 def main() -> None:
+    # Real art lives in assets/art/. This only fills files that are still absent
+    # (the 64px softphone icons and the hold-bin cards).
     people = {
         "morgan_ellery": ((47, 111, 98), (214, 176, 150), (24, 40, 44)),
         "priya_raman": ((138, 106, 50), (196, 150, 124), (36, 32, 24)),
