@@ -179,7 +179,11 @@ func stop_push_to_talk() -> void:
 	_recording = false
 	if _record_effect:
 		_record_effect.set_recording_active(false)
-		_recorded_buffer = _record_effect.get_recording()
+		# Headless has no capture buffer. get_recording() logs an engine error when it is empty.
+		if DisplayServer.get_name() == "headless":
+			_recorded_buffer = null
+		else:
+			_recorded_buffer = _record_effect.get_recording()
 	if _mic_player and _mic_player.playing:
 		_mic_player.stop()
 	recording_changed.emit(false)

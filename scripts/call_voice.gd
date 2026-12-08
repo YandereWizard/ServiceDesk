@@ -39,6 +39,7 @@ var _caller_name: String = ""
 var _personality: String = "calm"
 var _pitch: float = 1.0
 var _rate: float = 1.0
+var _utter_rate: float = 1.0
 var _voice_id: String = ""
 var _voice_ready: bool = false
 var _has_voices: bool = false
@@ -126,14 +127,17 @@ func _halt_os_tts() -> void:
 
 ## Play baked clip for line_id. Returns true only when a clip started.
 ## OS TTS and captions both return false. Check last_route to tell them apart.
-func speak(line_id: String, text: String) -> bool:
+## rate_scale slows a repeat (the caller spelling their name) without retuning the person.
+func speak(line_id: String, text: String, rate_scale: float = 1.0) -> bool:
 	stop()
 	_current_line = line_id
+	_utter_rate = clampf(_rate * rate_scale, 0.55, 1.45)
 	last_route = "caption"
 	line_started.emit(line_id)
 
 	var stream := _load_clip(line_id)
 	if stream != null:
+		_player.pitch_scale = clampf(rate_scale, 0.75, 1.25)
 		_player.stream = stream
 		_player.play()
 		last_route = "clip"
@@ -213,7 +217,7 @@ func _try_os_tts(text: String) -> bool:
 		return false
 	_tts_utterance_id = int(Time.get_ticks_msec())
 	_os_tts_started = true
-	DisplayServer.tts_speak(text, _voice_id, _tts_volume(), _pitch, _rate, _tts_utterance_id, true)
+	DisplayServer.tts_speak(text, _voice_id, _tts_volume(), _pitch, _utter_rate, _tts_utterance_id, true)
 	return true
 
 

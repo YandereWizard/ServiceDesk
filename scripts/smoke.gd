@@ -46,6 +46,7 @@ func _run() -> void:
 	errors += _test_themes()
 	errors += await _test_shell()
 	errors += _test_loop_data()
+	errors += await _test_ptt_and_name_repeat()
 	errors += await _test_loop_day()
 	GameState.bank = snap_bank
 	GameState.days_completed = snap_days
@@ -925,6 +926,138 @@ func _test_loop_data() -> int:
 	if not (loaded.get("minigames", {}) is Dictionary):
 		push_error("slot dropped minigame progress")
 		return 1
+	return 0
+
+
+func _ptt_event(pressed: bool, echo: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.pressed = pressed
+	ev.echo = echo
+	ev.keycode = UserSettings.ptt_keycode
+	ev.physical_keycode = UserSettings.ptt_keycode
+	if pressed and UserSettings.ptt_keycode == KEY_V:
+		ev.unicode = 118
+	return ev
+
+
+func _test_ptt_and_name_repeat() -> int:
+	var call: Dictionary = CallLoop.find_call("lock_priya").duplicate(true)
+	call["patience"] = 100
+	var desk := SlimDesk.new()
+	desk.fast_timers = true
+	add_child(desk)
+	await get_tree().process_frame
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [call],
+	})
+	desk.debug_answer()
+	await get_tree().process_frame
+	if desk._greet_edit == null:
+		push_error("greeting field missing after answer")
+		_drop(desk)
+		return 1
+	if desk.get_viewport().gui_get_focus_owner() == desk._greet_edit:
+		push_error("greeting field took focus on its own")
+		_drop(desk)
+		return 1
+	desk._greet_edit.grab_focus()
+	await get_tree().process_frame
+	Input.parse_input_event(_ptt_event(true, false))
+	Input.parse_input_event(_ptt_event(true, true))
+	Input.parse_input_event(_ptt_event(true, true))
+	Input.parse_input_event(_ptt_event(false, false))
+	if desk._greet_edit.text != "":
+		push_error("holding push-to-talk typed into the greeting box: %s" % desk._greet_edit.text)
+		_drop(desk)
+		return 1
+	if desk._av != null and desk._av.is_recording():
+		desk._av.stop_push_to_talk()
+	desk.debug_greeting("How can I help? Thanks. This is the service desk.")
+	if desk._name_edit == null:
+		push_error("name field missing")
+		_drop(desk)
+		return 1
+	desk._name_edit.grab_focus()
+	await get_tree().process_frame
+	Input.parse_input_event(_ptt_event(true, false))
+	Input.parse_input_event(_ptt_event(true, true))
+	Input.parse_input_event(_ptt_event(false, false))
+	if desk._name_edit.text != "":
+		push_error("holding push-to-talk typed into the name box: %s" % desk._name_edit.text)
+		_drop(desk)
+		return 1
+	if desk._av != null and desk._av.is_recording():
+		desk._av.stop_push_to_talk()
+	var stress_before := GameState.stress
+	var patience_before := desk._patience
+	desk.debug_name("Nope")
+	if phase_of(desk) != "verify":
+		push_error("one wrong name should stay on verify, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_ask_name_again()
+	if GameState.stress != stress_before:
+		push_error("the first name repeat should not add stress")
+		_drop(desk)
+		return 1
+	if desk._patience >= patience_before:
+		push_error("asking for the name again should drain patience")
+		_drop(desk)
+		return 1
+	if desk._name_edit.text != "":
+		push_error("the name field should clear after a repeat")
+		_drop(desk)
+		return 1
+	if desk._name_ok:
+		push_error("asking again should not mark the name verified")
+		_drop(desk)
+		return 1
+	var quoted := desk._quote.text if desk._quote else ""
+	if quoted.find("Priya Raman") < 0:
+		push_error("the caller should repeat their name")
+		_drop(desk)
+		return 1
+	desk.debug_ask_name_again()
+	if GameState.stress <= stress_before:
+		push_error("a second name repeat should annoy them a little")
+		_drop(desk)
+		return 1
+	if (desk._quote.text if desk._quote else "").find("P, R, I, Y, A") < 0:
+		push_error("the second repeat should spell the name")
+		_drop(desk)
+		return 1
+	desk.debug_name("Priya Raman")
+	if phase_of(desk) != "detail":
+		push_error("the real name should still open the directory, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	var se: Dictionary = CallLoop.find_call("se_rivera").duplicate(true)
+	se["patience"] = 200
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [se],
+	})
+	desk.debug_answer()
+	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
+	desk.debug_name("Someone Else")
+	desk.debug_ask_name_again()
+	desk.debug_name("Alex Rivera")
+	desk.debug_detail("match")
+	if not desk._bad_verify:
+		push_error("repeating the name must not clear a social-engineer mismatch")
+		_drop(desk)
+		return 1
+	if desk._voice:
+		desk._voice.stop()
+	_drop(desk)
+	await get_tree().process_frame
 	return 0
 
 

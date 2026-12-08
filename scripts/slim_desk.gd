@@ -17,6 +17,8 @@ var _index: int = 0
 var _call: Dictionary = {}
 var _name_ok: bool = false
 var _name_attempts: int = 0
+var _name_repeats: int = 0
+var _deliberate_edit: Control
 var _bad_verify: bool = false
 var _verified_action: String = ""
 var _relevant: int = 0
@@ -125,6 +127,7 @@ func _exit_tree() -> void:
 		_beds.stop_all()
 	if _av:
 		_av.shutdown()
+	SecondDisplay.reserve_tab = false
 	if _hold and is_instance_valid(_hold):
 		_hold.end_round()
 	SecondDisplay.clear_call_context()
@@ -178,25 +181,31 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key := event as InputEventKey
-	if key.echo:
-		return
 	if UserSettings.is_ptt_event(key):
-		var focus := get_viewport().gui_get_focus_owner()
-		var is_space := key.keycode == KEY_SPACE or key.physical_keycode == KEY_SPACE
-		if focus is LineEdit and is_space:
+		if _typing_on_purpose():
 			return
 		get_viewport().set_input_as_handled()
+		_release_auto_focus()
+		if key.echo:
+			return
 		if key.pressed:
 			_idle = 0.0
 			_av.start_push_to_talk()
 		else:
 			_av.stop_push_to_talk()
 		return
-	if not key.pressed:
+	if key.echo or not key.pressed:
 		return
 	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
-	var focus2 := get_viewport().gui_get_focus_owner()
-	var typing := focus2 is LineEdit
+	if code == KEY_TAB:
+		var prompt := _prompt_edit()
+		if prompt != null and _deliberate_edit != prompt:
+			_deliberate_edit = prompt
+			prompt.grab_focus()
+			_sync_tab_reserve()
+			get_viewport().set_input_as_handled()
+		return
+	var typing := _typing_on_purpose()
 	if code == KEY_G and not typing:
 		_toggle_goals()
 		get_viewport().set_input_as_handled()
@@ -204,8 +213,6 @@ func _input(event: InputEvent) -> void:
 	if code == KEY_H and not typing:
 		_toggle_hold()
 		get_viewport().set_input_as_handled()
-		return
-	if code == KEY_TAB:
 		return
 	if typing:
 		return
@@ -216,6 +223,61 @@ func _input(event: InputEvent) -> void:
 	if code >= KEY_1 and code <= KEY_4:
 		_activate(int(code - KEY_1))
 		get_viewport().set_input_as_handled()
+
+
+func _typing_on_purpose() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or focus != _deliberate_edit:
+		return false
+	return focus is LineEdit or focus is TextEdit
+
+
+func _release_auto_focus() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or focus == _deliberate_edit:
+		return
+	if focus is LineEdit or focus is TextEdit:
+		focus.release_focus()
+
+
+func _prompt_edit() -> LineEdit:
+	if phase == "intro":
+		return _greet_edit
+	if phase == "closing":
+		return _close_edit
+	if phase == "verify":
+		return _name_edit
+	if phase == "kb":
+		return _search_edit
+	return null
+
+
+func _sync_tab_reserve() -> void:
+	var prompt := _prompt_edit()
+	SecondDisplay.reserve_tab = prompt != null and _deliberate_edit != prompt
+
+
+func _type_instead() -> void:
+	var edit := _prompt_edit()
+	if edit == null:
+		return
+	_deliberate_edit = edit
+	edit.grab_focus()
+	_sync_tab_reserve()
+
+
+func _make_line(placeholder: String, on_submit: Callable) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.placeholder_text = placeholder
+	edit.text_submitted.connect(on_submit)
+	edit.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			var mouse := ev as InputEventMouseButton
+			if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+				_deliberate_edit = edit
+				_sync_tab_reserve()
+	)
+	return edit
 
 
 func start_morning(shift: Dictionary) -> void:
@@ -310,6 +372,10 @@ func debug_closing(text: String) -> void:
 	_submit_closing()
 
 
+func debug_ask_name_again() -> void:
+	_ask_name_again()
+
+
 func debug_name(text: String) -> void:
 	if _name_edit:
 		_name_edit.text = text
@@ -395,6 +461,8 @@ func _start_current() -> void:
 func _reset_call() -> void:
 	_name_ok = false
 	_name_attempts = 0
+	_name_repeats = 0
+	_deliberate_edit = null
 	_bad_verify = false
 	_verified_action = ""
 	_relevant = 0
@@ -501,15 +569,15 @@ func _enter_greeting() -> void:
 	sample.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sample.theme_type_variation = "MutedLabel"
 	_actions.add_child(sample)
-	_greet_edit = LineEdit.new()
-	_greet_edit.placeholder_text = "Your greeting"
-	_greet_edit.text_submitted.connect(func(_t: String) -> void: _submit_greeting())
+	_greet_edit = _make_line("Your greeting", func(_t: String) -> void: _submit_greeting())
 	_actions.add_child(_greet_edit)
 	_actions.add_child(_choice("Check greeting", _submit_greeting))
+	_actions.add_child(_choice("Type instead", _type_instead))
 	_actions.add_child(_choice("Skip", _skip_greeting))
 	_remember_picks()
 	_sync_context("Intro")
-	_greet_edit.grab_focus()
+	_deliberate_edit = null
+	_sync_tab_reserve()
 
 
 func _submit_greeting() -> void:
@@ -552,29 +620,46 @@ func _enter_verify() -> void:
 	_ticket_id.text = str(_call.get("ticket_id", "INC"))
 	_subject.text = "Verify the caller"
 	_paint_steps()
+	_show_name_entry(false)
+
+
+func _show_name_entry(missed: bool) -> void:
+	_deliberate_edit = null
 	_wipe(_actions)
 	var hint := Label.new()
-	hint.text = "Type the name they gave you. Hold %s to dictate it." % UserSettings.ptt_label()
+	if missed:
+		hint.text = "That name is not on this call. Ask them to say it again, or type the one they gave you."
+	else:
+		hint.text = "Hold %s to dictate the name. Click the field, press Tab, or Type instead when you want to type." % UserSettings.ptt_label()
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.theme_type_variation = "MutedLabel"
 	_actions.add_child(hint)
-	_name_edit = LineEdit.new()
-	_name_edit.placeholder_text = "Caller name"
-	_name_edit.text_submitted.connect(func(_t: String) -> void: _submit_name())
+	_name_edit = _make_line("Caller name", func(_t: String) -> void: _submit_name())
 	_actions.add_child(_name_edit)
 	_actions.add_child(_choice("Check name", _submit_name))
+	_actions.add_child(_choice("Type instead", _type_instead))
+	if missed:
+		_actions.add_child(_choice("Ask for name again", _ask_name_again))
+		var tip := Label.new()
+		tip.text = "Or hold %s and say: Sorry, could you repeat your name?" % UserSettings.ptt_label()
+		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tip.theme_type_variation = "MutedLabel"
+		_actions.add_child(tip)
+	_remember_picks()
 	_sync_context("Caller intro")
-	_name_edit.grab_focus()
+	_sync_tab_reserve()
 
 
 func _submit_name() -> void:
 	if phase != "verify":
 		return
-	_idle = 0.0
-	_quiet()
 	var typed := ""
 	if _name_edit:
-		typed = _name_edit.text
+		typed = _name_edit.text.strip_edges()
+	if typed == "":
+		return
+	_idle = 0.0
+	_quiet()
 	if GradeRules.names_match(typed, str(_call.get("caller_name", ""))):
 		_name_ok = true
 		_sfx.play_click()
@@ -582,14 +667,63 @@ func _submit_name() -> void:
 		return
 	_name_attempts += 1
 	_name_ok = false
-	GameState.note_streak("break")
-	GameState.add_stress(8.0)
 	_sfx.play_click()
 	if _name_attempts >= 2:
+		GameState.note_streak("break")
+		GameState.add_stress(8.0)
 		_say("Two misses. The directory is all you have, and the portrait stays a question mark.")
 		_enter_detail()
 		return
-	_say("That name is not on this call. Try the one they said.")
+	_show_name_entry(true)
+
+
+func _ask_name_again() -> void:
+	if phase != "verify":
+		return
+	_name_repeats += 1
+	_idle = 0.0
+	_quiet()
+	_sfx.play_click()
+	_patience = maxf(_patience - 8.0, 0.0)
+	_refresh_patience()
+	var annoyed := _name_repeats >= 2
+	if annoyed:
+		GameState.add_stress(4.0)
+	var spoken := _repeated_name(annoyed)
+	var caption := "Sorry, could you repeat your name?\n%s" % spoken
+	if annoyed:
+		caption += "\nThey sound a little short about repeating it."
+	_say(caption)
+	if _voice:
+		var line_id := "name_spell" if annoyed else "name_repeat"
+		var scale := 0.7 if annoyed else 0.84
+		_voice.speak(line_id, spoken, scale)
+	if _name_edit:
+		_name_edit.text = ""
+		if _deliberate_edit == _name_edit:
+			_deliberate_edit = null
+		_name_edit.release_focus()
+	_sync_tab_reserve()
+
+
+func _repeated_name(annoyed: bool) -> String:
+	var person := str(_call.get("caller_name", "the caller"))
+	if not annoyed:
+		return "It's %s." % person
+	var letters: PackedStringArray = []
+	for i in person.length():
+		var ch := person.substr(i, 1)
+		if ch == " " or ch == "-" or ch == "'":
+			continue
+		letters.append(ch.to_upper())
+	return "Again? It's %s. %s." % [person, ", ".join(letters)]
+
+
+func _wants_name_repeat(text: String) -> bool:
+	var t := text.strip_edges().to_lower()
+	if t.find("repeat") >= 0 or t.find("name again") >= 0 or t.find("spell") >= 0:
+		return true
+	return t.find("your name") >= 0 and (t.find("sorry") >= 0 or t.find("could you") >= 0)
 
 
 func _enter_detail() -> void:
@@ -706,14 +840,14 @@ func _enter_kb() -> void:
 	head.text = "Knowledge base. Search with the words they used."
 	head.theme_type_variation = "MutedLabel"
 	_actions.add_child(head)
-	_search_edit = LineEdit.new()
-	_search_edit.placeholder_text = "Keywords"
-	_search_edit.text_submitted.connect(func(text: String) -> void: _run_search(text))
+	_search_edit = _make_line("Keywords", func(text: String) -> void: _run_search(text))
 	_actions.add_child(_search_edit)
 	_actions.add_child(_choice("Search", func() -> void: _run_search(_search_edit.text if _search_edit else "")))
+	_actions.add_child(_choice("Type instead", _type_instead))
 	_actions.add_child(_choice("Skip to the toolbox", _enter_fix))
 	_sync_context("Knowledge")
-	_search_edit.grab_focus()
+	_deliberate_edit = null
+	_sync_tab_reserve()
 
 
 func _run_search(query: String) -> void:
@@ -862,15 +996,15 @@ func _enter_close() -> void:
 	sample.text = "Is there anything else I can help with?"
 	sample.theme_type_variation = "MutedLabel"
 	_actions.add_child(sample)
-	_close_edit = LineEdit.new()
-	_close_edit.placeholder_text = "Your closing line"
-	_close_edit.text_submitted.connect(func(_t: String) -> void: _submit_closing())
+	_close_edit = _make_line("Your closing line", func(_t: String) -> void: _submit_closing())
 	_actions.add_child(_close_edit)
 	_actions.add_child(_choice("Check closing", _submit_closing))
+	_actions.add_child(_choice("Type instead", _type_instead))
 	_actions.add_child(_choice("Skip", _skip_closing))
 	_remember_picks()
 	_sync_context("Resolution")
-	_close_edit.grab_focus()
+	_deliberate_edit = null
+	_sync_tab_reserve()
 
 
 func _submit_closing() -> void:
@@ -1908,6 +2042,7 @@ func _sync_context(phase_name: String) -> void:
 	)
 	_push_strip()
 	_refresh_badge()
+	_sync_tab_reserve()
 
 
 func _push_strip() -> void:
@@ -1926,18 +2061,17 @@ func _on_transcript(text: String) -> void:
 		return
 	if phase == "intro" and _greet_edit:
 		_greet_edit.text = cleaned
-		_greet_edit.grab_focus()
 		_submit_greeting()
 	elif phase == "closing" and _close_edit:
 		_close_edit.text = cleaned
-		_close_edit.grab_focus()
 		_submit_closing()
 	elif phase == "verify" and _name_edit:
-		_name_edit.text = cleaned
-		_name_edit.grab_focus()
+		if _name_attempts > 0 and _wants_name_repeat(cleaned):
+			_ask_name_again()
+		else:
+			_name_edit.text = cleaned
 	elif phase == "kb" and _search_edit:
 		_search_edit.text = cleaned
-		_search_edit.grab_focus()
 
 
 func _wipe(node: Node) -> void:
