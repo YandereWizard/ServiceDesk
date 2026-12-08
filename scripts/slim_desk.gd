@@ -41,6 +41,11 @@ var _clean_calls: int = 0
 var _break_left: float = 0.0
 var _shown_pay: int = -1
 var _picks: Array = []
+var _declines: int = 0
+var _greet_hit: int = 0
+var _close_hit: int = 0
+var greeting_passed: bool = false
+var checkpoint_misses: int = 0
 
 var _voice: CallVoice
 var _av: PlayerAV
@@ -60,6 +65,9 @@ var _stress_label: Label
 var _monitor: Button
 var _phone: Button
 var _badge: Label
+var _caller_panel: PanelContainer
+var _incoming_label: Label
+var _softphone_row: HBoxContainer
 var _caller_name: Label
 var _caller_mark: Label
 var _duration: Label
@@ -70,7 +78,12 @@ var _steps: HBoxContainer
 var _quote: Label
 var _actions: VBoxContainer
 var _name_edit: LineEdit
+var _greet_edit: LineEdit
+var _close_edit: LineEdit
 var _search_edit: LineEdit
+var _toast: PanelContainer
+var _toast_label: Label
+var _toast_token: int = 0
 var _goals: PanelContainer
 var _goals_body: VBoxContainer
 var _stamp: Label
@@ -281,6 +294,22 @@ func debug_answer() -> void:
 	_answer()
 
 
+func debug_greeting(text: String) -> void:
+	if phase != "intro":
+		return
+	if _greet_edit:
+		_greet_edit.text = text
+	_submit_greeting()
+
+
+func debug_closing(text: String) -> void:
+	if phase != "closing":
+		return
+	if _close_edit:
+		_close_edit.text = text
+	_submit_closing()
+
+
 func debug_name(text: String) -> void:
 	if _name_edit:
 		_name_edit.text = text
@@ -333,6 +362,10 @@ func debug_fix_best() -> void:
 
 
 func debug_close() -> void:
+	if phase == "closing":
+		debug_closing("Is there anything else I can help with?")
+	if phase != "close":
+		return
 	_pick_resolution(true)
 
 
@@ -352,6 +385,7 @@ func _start_current() -> void:
 		return
 	_call = item
 	_voice.set_call(str(_call.get("voice_dir", _call.get("id", ""))))
+	_voice.set_speaker(str(_call.get("caller_name", "")), str(_call.get("personality", "calm")))
 	_av.set_expected_name(str(_call.get("caller_name", "")))
 	_end_hold(true)
 	_reset_call()
@@ -372,6 +406,10 @@ func _reset_call() -> void:
 	_idle = 0.0
 	_patience_max = float(_call.get("patience", 80))
 	_patience = _patience_max
+	_declines = 0
+	_greet_hit = 0
+	_close_hit = 0
+	greeting_passed = false
 	var questions: Array = _call.get("questions", [])
 	for question in questions:
 		if typeof(question) == TYPE_DICTIONARY:
@@ -386,22 +424,29 @@ func _reset_day_stats() -> void:
 	_rating_n = 0
 	_incidents.clear()
 	_clean_calls = 0
+	checkpoint_misses = 0
 
 
-func _enter_ring() -> void:
+func _enter_ring(note: String = "") -> void:
 	phase = "ring"
 	_timing = false
 	_paint_caller(false)
+	_sync_softphone()
 	_ticket_id.text = "INCOMING"
 	_subject.text = "Floor 2 line"
-	_say("The phone is ringing.")
+	if note != "":
+		_say(note)
+	else:
+		_say("Incoming call. Answer on the softphone, or press Enter.")
 	_wipe(_actions)
 	var hint := Label.new()
-	hint.text = "Click the phone or press Enter."
+	hint.text = "The softphone is ringing."
 	hint.theme_type_variation = "MutedLabel"
 	_actions.add_child(hint)
 	_paint_steps()
 	_refresh_badge()
+	if _toast:
+		_toast.visible = false
 	_start_ring()
 	if _beds:
 		_beds.play_ring()
@@ -416,14 +461,94 @@ func _answer() -> void:
 	if _beds:
 		_beds.stop_ring()
 	_timing = true
-	_say(str(_call.get("intro", "Hello?")))
-	_voice.speak("intro", str(_call.get("intro", "")))
+	_caller_says("hello", "Hello?")
+	_enter_greeting()
+
+
+func _decline() -> void:
+	if phase != "ring":
+		return
+	_declines += 1
+	_sfx.play_click()
+	_stop_ring()
+	if _beds:
+		_beds.stop_ring()
+	_quiet()
+	GameState.add_stress(8.0)
+	if _declines >= 2:
+		GameState.add_stress(10.0)
+		_say("Queue override. The call is on your headset.")
+		_answer()
+		return
+	_enter_ring("Declined. They call right back. Decline again and the queue forces it through.")
+
+
+func _enter_greeting() -> void:
+	phase = "intro"
+	_sync_softphone()
+	_paint_caller(false)
+	_ticket_id.text = str(_call.get("ticket_id", "INC"))
+	_subject.text = "Your greeting"
+	_paint_steps()
+	_wipe(_actions)
+	var hint := Label.new()
+	hint.text = "Hold %s and say it, or type it. A thanks, \"service desk\", and an offer to help, in any order. Skip still takes the call." % UserSettings.ptt_label()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = "MutedLabel"
+	_actions.add_child(hint)
+	var sample := Label.new()
+	sample.text = "Thank you for contacting Northwave Service Desk, how can I help?"
+	sample.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sample.theme_type_variation = "MutedLabel"
+	_actions.add_child(sample)
+	_greet_edit = LineEdit.new()
+	_greet_edit.placeholder_text = "Your greeting"
+	_greet_edit.text_submitted.connect(func(_t: String) -> void: _submit_greeting())
+	_actions.add_child(_greet_edit)
+	_actions.add_child(_choice("Check greeting", _submit_greeting))
+	_actions.add_child(_choice("Skip", _skip_greeting))
+	_remember_picks()
+	_sync_context("Intro")
+	_greet_edit.grab_focus()
+
+
+func _submit_greeting() -> void:
+	if phase != "intro":
+		return
+	_idle = 0.0
+	_quiet()
+	var text := ""
+	if _greet_edit:
+		text = _greet_edit.text
+	_finish_greeting(GradeRules.checkpoint_greeting(text))
+
+
+func _skip_greeting() -> void:
+	if phase != "intro":
+		return
+	_idle = 0.0
+	_quiet()
+	_finish_greeting(false)
+
+
+func _finish_greeting(ok: bool) -> void:
+	if ok:
+		greeting_passed = true
+		_greet_hit = 0
+		_show_toast("✓ Greeting checked: passed", true)
+	else:
+		greeting_passed = false
+		_greet_hit = 1
+		checkpoint_misses += 1
+		_show_toast("Greeting missed · small rating hit", false)
 	_enter_verify()
 
 
 func _enter_verify() -> void:
 	phase = "verify"
+	_sync_softphone()
 	_paint_caller(false)
+	_caller_says("intro", str(_call.get("intro", "Hello?")))
 	_ticket_id.text = str(_call.get("ticket_id", "INC"))
 	_subject.text = "Verify the caller"
 	_paint_steps()
@@ -438,7 +563,7 @@ func _enter_verify() -> void:
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _submit_name())
 	_actions.add_child(_name_edit)
 	_actions.add_child(_choice("Check name", _submit_name))
-	_sync_context("Verify")
+	_sync_context("Caller intro")
 	_name_edit.grab_focus()
 
 
@@ -446,6 +571,7 @@ func _submit_name() -> void:
 	if phase != "verify":
 		return
 	_idle = 0.0
+	_quiet()
 	var typed := ""
 	if _name_edit:
 		typed = _name_edit.text
@@ -482,13 +608,14 @@ func _enter_detail() -> void:
 	_actions.add_child(_choice("Refuse — detail doesn't match", func() -> void: _detail("refuse")))
 	_actions.add_child(_choice("Escalate to security", func() -> void: _detail("security")))
 	_remember_picks()
-	_sync_context("Verify")
+	_sync_context("Caller intro")
 
 
 func _detail(action: String) -> void:
 	if phase != "detail":
 		return
 	_idle = 0.0
+	_quiet()
 	_verified_action = action
 	var ok := CallLoop.detail_ok(_call)
 	_sfx.play_click()
@@ -544,7 +671,7 @@ func _enter_ask() -> void:
 			continue
 		_actions.add_child(_choice(str(row.get("text", "Ask")), _ask.bind(row)))
 	_remember_picks()
-	_sync_context("Ask")
+	_sync_context("Info gathering")
 
 
 func _ask(question: Dictionary) -> void:
@@ -553,8 +680,7 @@ func _ask(question: Dictionary) -> void:
 	_idle = 0.0
 	question["_asked"] = true
 	_sfx.play_click()
-	_say(str(question.get("answer", "")))
-	_voice.speak(str(question.get("id", "ask")), str(question.get("answer", "")))
+	_caller_says(str(question.get("id", "ask")), str(question.get("answer", "")))
 	if bool(question.get("relevant", false)):
 		_relevant += 1
 	else:
@@ -594,6 +720,7 @@ func _run_search(query: String) -> void:
 	if phase != "kb":
 		return
 	_idle = 0.0
+	_quiet()
 	_sfx.play_click()
 	var hits: Array = CallLoop.search_kb(query)
 	_wipe(_actions)
@@ -618,6 +745,7 @@ func _run_search(query: String) -> void:
 
 func _open_article(article_id: String) -> void:
 	_idle = 0.0
+	_quiet()
 	_sfx.play_click()
 	var article := CallLoop.find_article(article_id)
 	if article.is_empty():
@@ -679,7 +807,7 @@ func _advance_walk() -> void:
 	var steps: Array = _call.get("walk", [])
 	if _walk_at < steps.size():
 		var step: Dictionary = steps[_walk_at]
-		_say(str(step.get("says", "OK.")))
+		_caller_says("walk_%d" % _walk_at, str(step.get("says", "OK.")))
 	_walk_at += 1
 	_show_walk_step()
 
@@ -717,11 +845,65 @@ func _apply_fix(fix_id: String) -> void:
 	if _kb_done:
 		_call["kb_done"] = true
 	_fix = CallLoop.grade_fix(_call, fix_id, _bad_verify)
-	_say(str(_fix.get("line", "")))
+	_caller_says("fix_%s" % fix_id, str(_fix.get("line", "")))
 	_enter_close()
 
 
 func _enter_close() -> void:
+	phase = "closing"
+	_paint_steps()
+	_wipe(_actions)
+	var head := Label.new()
+	head.text = "Closing line. Hold %s, or type it. Skip still closes the ticket." % UserSettings.ptt_label()
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.theme_type_variation = "MutedLabel"
+	_actions.add_child(head)
+	var sample := Label.new()
+	sample.text = "Is there anything else I can help with?"
+	sample.theme_type_variation = "MutedLabel"
+	_actions.add_child(sample)
+	_close_edit = LineEdit.new()
+	_close_edit.placeholder_text = "Your closing line"
+	_close_edit.text_submitted.connect(func(_t: String) -> void: _submit_closing())
+	_actions.add_child(_close_edit)
+	_actions.add_child(_choice("Check closing", _submit_closing))
+	_actions.add_child(_choice("Skip", _skip_closing))
+	_remember_picks()
+	_sync_context("Resolution")
+	_close_edit.grab_focus()
+
+
+func _submit_closing() -> void:
+	if phase != "closing":
+		return
+	_idle = 0.0
+	_quiet()
+	var text := ""
+	if _close_edit:
+		text = _close_edit.text
+	_finish_closing(GradeRules.checkpoint_closing(text))
+
+
+func _skip_closing() -> void:
+	if phase != "closing":
+		return
+	_idle = 0.0
+	_quiet()
+	_finish_closing(false)
+
+
+func _finish_closing(ok: bool) -> void:
+	if ok:
+		_close_hit = 0
+		_show_toast("✓ Closing checked: passed", true)
+	else:
+		_close_hit = 1
+		checkpoint_misses += 1
+		_show_toast("Closing missed · small rating hit", false)
+	_show_resolution()
+
+
+func _show_resolution() -> void:
 	phase = "close"
 	_paint_steps()
 	_wipe(_actions)
@@ -733,7 +915,7 @@ func _enter_close() -> void:
 		var correct := bool(row.get("correct", false))
 		_actions.add_child(_choice(str(row.get("text", "")), _pick_resolution.bind(correct)))
 	_remember_picks()
-	_sync_context("Close")
+	_sync_context("Resolution")
 
 
 func _resolution_rows() -> Array:
@@ -757,6 +939,7 @@ func _pick_resolution(correct: bool) -> void:
 	if phase != "close":
 		return
 	_idle = 0.0
+	_quiet()
 	_sfx.play_click()
 	var pay := int(_fix.get("pay", 0))
 	var stress := float(_fix.get("stress", 0.0))
@@ -766,7 +949,7 @@ func _pick_resolution(correct: bool) -> void:
 	var resolved := CallLoop.apply_resolution(pay, correct)
 	pay = int(resolved.get("pay", pay))
 	stress += float(resolved.get("stress", 0.0))
-	rating = clampi(rating + int(resolved.get("rating_delta", 0)), 1, 5)
+	rating = clampi(rating + int(resolved.get("rating_delta", 0)) - _greet_hit - _close_hit, 1, 5)
 	var kind := str(_fix.get("streak", "hold"))
 	var before := GameState.combo
 	GameState.note_streak(kind)
@@ -801,7 +984,7 @@ func _pick_resolution(correct: bool) -> void:
 		"ticket_id": str(_call.get("ticket_id", "")),
 		"caller_name": str(_call.get("caller_name", "")),
 		"title": str(_call.get("subject", "")),
-		"reasons": [str(_fix.get("line", ""))],
+		"reasons": _grade_reasons(),
 		"roast": _roast(rating),
 		"fcr": bool(_fix.get("fcr", false)),
 		"rating": rating,
@@ -829,7 +1012,9 @@ func _pick_resolution(correct: bool) -> void:
 func _enter_break() -> void:
 	phase = "break"
 	_timing = false
+	_quiet()
 	_stop_ring()
+	_sync_softphone()
 	_paint_caller(false)
 	_ticket_id.text = "BETWEEN CALLS"
 	_subject.text = "Catch your breath"
@@ -862,7 +1047,9 @@ func _finish_break() -> void:
 func _finish_day() -> void:
 	phase = "done"
 	_timing = false
+	_quiet()
 	_stop_ring()
+	_sync_softphone()
 	if _beds:
 		_beds.stop_all()
 	day_finished.emit(report_metrics())
@@ -872,6 +1059,7 @@ func _hangup() -> void:
 	if _failed or phase == "done" or phase == "break" or phase == "ring":
 		return
 	_timing = false
+	_quiet()
 	GameState.note_streak("break")
 	GameState.add_stress(14.0)
 	_fcr_total += 1
@@ -960,6 +1148,8 @@ func _end_hold(silent: bool) -> void:
 func _set_paused(on: bool) -> void:
 	_paused = on
 	_pause_layer.visible = on
+	if _voice:
+		_voice.hold_speech(on)
 	if on:
 		_stop_ring()
 		if _beds:
@@ -1092,20 +1282,29 @@ func _build() -> void:
 	columns.add_theme_constant_override("separation", 12)
 	body.add_child(columns)
 
-	var caller := PanelContainer.new()
-	caller.custom_minimum_size = Vector2(230, 150)
-	caller.size_flags_vertical = SIZE_SHRINK_BEGIN
-	caller.theme_type_variation = "SurfacePanel"
-	columns.add_child(caller)
+	_caller_panel = PanelContainer.new()
+	_caller_panel.custom_minimum_size = Vector2(230, 150)
+	_caller_panel.size_flags_vertical = SIZE_SHRINK_BEGIN
+	_caller_panel.theme_type_variation = "SurfacePanel"
+	columns.add_child(_caller_panel)
 	var caller_m := MarginContainer.new()
-	caller_m.add_theme_constant_override("margin_left", 10)
-	caller_m.add_theme_constant_override("margin_right", 10)
-	caller_m.add_theme_constant_override("margin_top", 8)
-	caller_m.add_theme_constant_override("margin_bottom", 8)
-	caller.add_child(caller_m)
+	caller_m.add_theme_constant_override("margin_left", 12)
+	caller_m.add_theme_constant_override("margin_right", 12)
+	caller_m.add_theme_constant_override("margin_top", 10)
+	caller_m.add_theme_constant_override("margin_bottom", 10)
+	_caller_panel.add_child(caller_m)
+	var caller_col_outer := VBoxContainer.new()
+	caller_col_outer.add_theme_constant_override("separation", 8)
+	caller_m.add_child(caller_col_outer)
+	_incoming_label = Label.new()
+	_incoming_label.text = "Incoming call..."
+	_incoming_label.theme_type_variation = "AccentLabel"
+	_incoming_label.add_theme_font_size_override("font_size", 16)
+	_incoming_label.visible = false
+	caller_col_outer.add_child(_incoming_label)
 	var caller_row := HBoxContainer.new()
 	caller_row.add_theme_constant_override("separation", 8)
-	caller_m.add_child(caller_row)
+	caller_col_outer.add_child(caller_row)
 	_caller_mark = Label.new()
 	_caller_mark.text = "?"
 	_caller_mark.custom_minimum_size = Vector2(52, 52)
@@ -1131,6 +1330,16 @@ func _build() -> void:
 	_patience_meter = _Meter.new()
 	_patience_meter.custom_minimum_size = Vector2(120, 8)
 	caller_col.add_child(_patience_meter)
+	_softphone_row = HBoxContainer.new()
+	_softphone_row.add_theme_constant_override("separation", 8)
+	_softphone_row.visible = false
+	caller_col_outer.add_child(_softphone_row)
+	var answer := _softphone_button("Answer", Color("1f8a4c"), Color("176b3a"))
+	answer.pressed.connect(_answer)
+	_softphone_row.add_child(answer)
+	var decline := _softphone_button("Decline", Color("c4314b"), Color("a1263c"))
+	decline.pressed.connect(_decline)
+	_softphone_row.add_child(decline)
 
 	var ticket := PanelContainer.new()
 	ticket.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -1147,6 +1356,9 @@ func _build() -> void:
 	ticket_col.add_theme_constant_override("separation", 8)
 	ticket_col.size_flags_vertical = SIZE_EXPAND_FILL
 	ticket_m.add_child(ticket_col)
+	_steps = HBoxContainer.new()
+	_steps.add_theme_constant_override("separation", 10)
+	ticket_col.add_child(_steps)
 	_ticket_id = Label.new()
 	_ticket_id.theme_type_variation = "AccentLabel"
 	ticket_col.add_child(_ticket_id)
@@ -1154,9 +1366,6 @@ func _build() -> void:
 	_subject.theme_type_variation = "TitleLabel"
 	_subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ticket_col.add_child(_subject)
-	_steps = HBoxContainer.new()
-	_steps.add_theme_constant_override("separation", 6)
-	ticket_col.add_child(_steps)
 	_quote = Label.new()
 	_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_quote.theme_type_variation = "MutedLabel"
@@ -1206,6 +1415,26 @@ func _build() -> void:
 	_stamp.mouse_filter = MOUSE_FILTER_IGNORE
 	_stamp.pivot_offset = Vector2(180, 40)
 	add_child(_stamp)
+
+	_toast = PanelContainer.new()
+	_toast.visible = false
+	_toast.mouse_filter = MOUSE_FILTER_IGNORE
+	_toast.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	_toast.offset_left = -240
+	_toast.offset_right = 240
+	_toast.offset_top = -78
+	_toast.offset_bottom = -28
+	add_child(_toast)
+	var toast_m := MarginContainer.new()
+	toast_m.add_theme_constant_override("margin_left", 14)
+	toast_m.add_theme_constant_override("margin_right", 14)
+	toast_m.add_theme_constant_override("margin_top", 8)
+	toast_m.add_theme_constant_override("margin_bottom", 8)
+	_toast.add_child(toast_m)
+	_toast_label = Label.new()
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 16)
+	toast_m.add_child(_toast_label)
 
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 40
@@ -1309,8 +1538,14 @@ func _confirm() -> void:
 	if phase == "ring":
 		_answer()
 		return
+	if phase == "intro":
+		_submit_greeting()
+		return
 	if phase == "verify":
 		_submit_name()
+		return
+	if phase == "closing":
+		_submit_closing()
 		return
 	_activate(0)
 
@@ -1336,31 +1571,48 @@ func _paint_caller(known: bool) -> void:
 
 func _paint_steps() -> void:
 	_wipe(_steps)
-	var names: PackedStringArray = ["Verify", "Ask", "Fix", "Close"]
-	var current := 0
-	if phase == "ask":
-		current = 1
-	elif phase == "kb" or phase == "walk":
-		current = 1
-	elif phase == "fix":
-		current = 2
-	elif phase == "close" or phase == "break" or phase == "done":
-		current = 3
+	var names: PackedStringArray = ["Intro", "Caller Intro", "Info Gathering", "Fix", "Resolution"]
+	var current := _step_index()
 	for i in names.size():
 		var lab := Label.new()
-		lab.text = names[i]
-		if i == current and phase != "ring" and phase != "break":
-			lab.theme_type_variation = "AccentLabel"
-		elif i < current:
+		lab.add_theme_font_size_override("font_size", 12)
+		if i < current:
+			lab.text = "✓ %s" % names[i]
 			lab.theme_type_variation = "OkLabel"
+		elif i == current:
+			lab.text = names[i]
+			lab.theme_type_variation = "AccentLabel"
 		else:
+			lab.text = names[i]
 			lab.theme_type_variation = "MutedLabel"
 		_steps.add_child(lab)
-	if bool(_call.get("complex", false)) and (phase == "kb" or phase == "walk"):
-		var kb := Label.new()
-		kb.text = "KB"
-		kb.theme_type_variation = "WarnLabel"
-		_steps.add_child(kb)
+
+
+func _step_index() -> int:
+	match phase:
+		"intro":
+			return 0
+		"verify", "detail":
+			return 1
+		"ask", "kb", "walk":
+			return 2
+		"fix":
+			return 3
+		"closing", "close":
+			return 4
+		"break", "done":
+			return 5
+		_:
+			return -1
+
+
+func _grade_reasons() -> Array:
+	var reasons: Array = [str(_fix.get("line", ""))]
+	if _greet_hit > 0:
+		reasons.append("Greeting missed.")
+	if _close_hit > 0:
+		reasons.append("Closing line missed.")
+	return reasons
 
 
 func _refresh_badge() -> void:
@@ -1432,6 +1684,104 @@ func _on_stress(value: float) -> void:
 func _say(text: String) -> void:
 	if _quote:
 		_quote.text = text
+
+
+func _show_toast(text: String, ok: bool) -> void:
+	if _toast == null or _toast_label == null:
+		return
+	_toast_token += 1
+	var token := _toast_token
+	_toast_label.text = text
+	_toast.visible = true
+	var fill := Color("1f8a4c") if ok else Color("8a4b16")
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.corner_radius_top_left = 8
+	box.corner_radius_top_right = 8
+	box.corner_radius_bottom_right = 8
+	box.corner_radius_bottom_left = 8
+	_toast.add_theme_stylebox_override("panel", box)
+	_toast_label.add_theme_color_override("font_color", Color.WHITE)
+	if ok and _sfx:
+		_sfx.play_chime()
+	var tw := create_tween()
+	tw.tween_interval(1.6)
+	tw.tween_callback(func() -> void:
+		if token == _toast_token and _toast:
+			_toast.visible = false
+	)
+
+
+func _caller_says(line_id: String, text: String) -> void:
+	_say(text)
+	if _voice:
+		_voice.speak(line_id, text)
+
+
+func _quiet() -> void:
+	if _voice:
+		_voice.stop()
+
+
+func _sync_softphone() -> void:
+	var ringing := phase == "ring"
+	if _incoming_label:
+		_incoming_label.visible = ringing
+	if _softphone_row:
+		_softphone_row.visible = ringing
+	if _caller_panel == null:
+		return
+	_caller_panel.custom_minimum_size = Vector2(300, 188) if ringing else Vector2(230, 150)
+	if not ringing:
+		_caller_panel.remove_theme_stylebox_override("panel")
+		return
+	var pack := _DeskTheme.tokens(UserSettings.theme_id)
+	var box := StyleBoxFlat.new()
+	box.bg_color = _DeskTheme.col(pack, "surface")
+	box.border_color = Color("1f8a4c")
+	box.border_width_left = 2
+	box.border_width_top = 2
+	box.border_width_right = 2
+	box.border_width_bottom = 2
+	box.corner_radius_top_left = 10
+	box.corner_radius_top_right = 10
+	box.corner_radius_bottom_right = 10
+	box.corner_radius_bottom_left = 10
+	box.content_margin_left = 2
+	box.content_margin_right = 2
+	box.content_margin_top = 2
+	box.content_margin_bottom = 2
+	_caller_panel.add_theme_stylebox_override("panel", box)
+
+
+func _softphone_button(text: String, fill: Color, hover: Color) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(0, 36)
+	btn.size_flags_horizontal = SIZE_EXPAND_FILL
+	btn.focus_mode = Control.FOCUS_NONE
+	var normal := _softphone_box(fill)
+	var hot := _softphone_box(hover)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hot)
+	btn.add_theme_stylebox_override("pressed", hot)
+	btn.add_theme_stylebox_override("focus", hot)
+	btn.add_theme_color_override("font_color", Color.WHITE)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
+	return btn
+
+
+func _softphone_box(fill: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.corner_radius_top_left = 6
+	box.corner_radius_top_right = 6
+	box.corner_radius_bottom_right = 6
+	box.corner_radius_bottom_left = 6
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
 
 
 func _start_ring() -> void:
@@ -1518,6 +1868,7 @@ func _goal_line(caption: String, have: int, need: int) -> Label:
 
 func _on_settings() -> void:
 	_apply_theme()
+	_sync_softphone()
 	if _monitor:
 		_monitor.text = "Two screens" if UserSettings.monitor_mode == "dual" else "One window"
 	if _settings and _settings.has_method("_skin"):
@@ -1573,7 +1924,15 @@ func _on_transcript(text: String) -> void:
 	var cleaned := text.strip_edges()
 	if cleaned == "":
 		return
-	if phase == "verify" and _name_edit:
+	if phase == "intro" and _greet_edit:
+		_greet_edit.text = cleaned
+		_greet_edit.grab_focus()
+		_submit_greeting()
+	elif phase == "closing" and _close_edit:
+		_close_edit.text = cleaned
+		_close_edit.grab_focus()
+		_submit_closing()
+	elif phase == "verify" and _name_edit:
 		_name_edit.text = cleaned
 		_name_edit.grab_focus()
 	elif phase == "kb" and _search_edit:

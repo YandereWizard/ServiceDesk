@@ -20,12 +20,12 @@ Microphone capture needs `audio/driver/enable_input=true` in `project.godot`. Th
 1. Install Godot 4 → **Import** this repo’s `project.godot` (open it once so scripts and audio import).
 2. Press **F5** (Play). The HelpNow menu offers **Continue**, **New Game**, **Load** (three slots and the autosave), **Settings**, and **Quit**.
 3. **New Game** starts Monday: six short calls. Later mornings get busier, less patient, and about one complex call in five. About one call in fifteen fails the directory check on purpose.
-4. The phone icon rings and shakes. Click it, or press **Enter**. The badge is how many are still waiting. The caller card stays a question mark until the name matches.
-5. **Verify** — type the name (a one-letter slip still counts), then confirm the department and employee ID against the directory. Two name misses break the combo. If the detail does not match, refuse it or send it to security. Fixing that account anyway costs stress, pay, and an incident line at clock-out.
-6. **Ask** — pick two or three questions. Useful answers narrow the ticket. A useless one costs patience.
-7. On a complex call, **search the knowledge base** with words the caller used. The right article is a short walkthrough. Then the toolbox.
+4. The phone icon rings and shakes. The left card is the softphone: **Incoming call...**, a green **Answer**, and a red **Decline**. Click Answer, click the phone, or press **Enter**. Decline once and they call back. Decline again and the queue puts the call on your headset. The badge is how many are still waiting. The caller card stays a question mark until the name matches. The caller speaks the line: a baked clip when one exists, otherwise the OS text-to-speech voice. Captions stay on the ticket.
+5. **Intro** — greet them. Hold **V** (or type): a thanks, the words "service desk", and an offer to help, in any order. A pass chimes and toasts `✓ Greeting checked: passed`. A miss or a skip is a small rating hit and the call continues. The mic and the speech model are optional.
+6. **Caller intro** — they explain the problem. Type the name (a one-letter slip still counts), then confirm the department and employee ID against the directory. Two name misses break the combo. If the detail does not match, refuse it or send it to security. Fixing that account anyway costs stress, pay, and an incident line at clock-out.
+7. **Info gathering** — pick two or three questions. Useful answers narrow the ticket. A useless one costs patience. On a complex call, search the knowledge base with words the caller used. The right article is a short walkthrough.
 8. **Fix** — unlock, reset the password, re-register MFA, clear the print queue, map a drive, repair the app, remote in, or escalate. One action is the best pay. One is partial: less pay, and they call back tomorrow. Wrong actions add stress and break the combo. Escalating always works and always hurts first-call resolution.
-9. **Close** — one resolution code. The RESOLVED stamp hits, and the pay counter ticks. A run of clean calls shows a small multiplier next to pay.
+9. **Resolution** — a closing line such as "Is there anything else I can help with?" (same pass / miss rules as the greeting), then one resolution code. The RESOLVED stamp hits, and the pay counter ticks. A run of clean calls shows a small multiplier next to pay. The ticket keeps a compact stepper: Intro, Caller Intro, Info Gathering, Fix, Resolution.
 10. **Hold** (H) during the call opens the sorter. **Tab** still opens the three games. The next call waits **15 seconds**. **Ready** skips it.
 11. Finish the queue for the report: handle time, first-call resolution, customer rating, pay, and streak. Clock-out writes an autosave in `user://saves/autosave.json` and updates `user://career.cfg`. Stress at 100 restarts **this morning**.
 
@@ -43,7 +43,7 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 | **H** | Hold, when the caller is on the line and you are not typing. |
 | **G** | Open or close the daily goals list and the tip of the day. |
 | **Ctrl+K** | Focus the search box. It filters the work notes. |
-| **Hold V** (default) | Push-to-talk. The transcript fills the current field. You still press the button to send it. |
+| **Hold V** (default) | Push-to-talk. On the greeting and the closing line, the transcript is checked when you release the key. Elsewhere it fills the field. Typing and Skip work if the mic or the model is missing. |
 | **Hold Space** | Also push-to-talk, unless a text field is focused (then Space types). Turn this off in Settings. |
 | **Esc** | Pause: Resume, Save, Settings, Quit to Menu. On the main menu, Esc opens Settings. |
 | **Tab** | Slide between the desk and the second monitor. Does nothing while you are typing. On two screens it reminds you the games are on the other display. |
@@ -153,7 +153,7 @@ godot4 --path /path/to/ServiceDesk
 | Second monitor: Auto Slicer, Saucer Rampage, Tower Defense IT | ✅ v2 alien, guns, orbs, pickups | — |
 | One window or two screens, remembered, with a first-launch prompt | ✅ | — |
 | Baked voice from `audio/calls/<voice_dir>/<line_id>.ogg` | ✅ espeak placeholders | Real VO, same paths |
-| Missing clip → captions. OS TTS only if `audio/general/text_to_speech` is on | ✅ | — |
+| Missing clip → captions, then OS TTS (`audio/general/text_to_speech` is on). Pitch and rate follow the caller. The caller-voices slider sets the TTS volume | ✅ | — |
 | `tts_stop` is not called while that setting is off | ✅ | — |
 | Push-to-talk records; offline STT if Vosk or whisper.cpp is installed | ✅ pipeline, model not bundled | Ship a model |
 | Settings: mic device, live meter, volume buses, saved to `user://settings.cfg` | ✅ | — |

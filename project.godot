@@ -13,6 +13,7 @@ config/icon="res://icon.svg"
 
 [audio]
 driver/enable_input=true
+general/text_to_speech=true
 
 [autoload]
 GameState="*res://scripts/game_state.gd"

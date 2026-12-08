@@ -3,8 +3,8 @@
 ## What to click
 
 1. Open the project in **Godot 4.3** (4.1–4.7 scripts) → **F5**. The first open imports audio and registers scripts.
-2. **New Game** on the HelpNow menu. Monday is six short calls. The phone rings: click it or press Enter.
-3. Type the name, confirm the directory line, ask the useful questions, pick the best fix, stamp a resolution code.
+2. **New Game** on the HelpNow menu. Monday is six short calls. The phone rings. The left card says **Incoming call...** with green **Answer** and red **Decline**. Click Answer, click the phone, or press Enter. You should hear the caller, and the same words stay on the ticket.
+3. Greet them (thanks, service desk, help). Type the name, confirm the directory line, ask the useful questions, pick the best fix, close with "anything else I can help with", then stamp a resolution code. The stepper along the top of the ticket shows where you are.
 4. Esc pauses. Save writes a JSON slot. Clock-out writes the autosave.
 5. Settings (menu or pause) has theme, one window or two screens, master / music / SFX / caller voices / minigames, the mic list, a level meter, and the push-to-talk key.
 

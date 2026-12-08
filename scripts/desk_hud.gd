@@ -331,6 +331,7 @@ func start_call(path: String) -> void:
 		return
 	_call = parsed
 	_voice.set_call(str(_call.get("voice_dir", _call.get("id", ""))))
+	_voice.set_speaker(str(_call.get("caller_name", "")), str(_call.get("personality", _call.get("mood", "calm"))))
 	_av.set_expected_name(str(_call.get("caller_name", "")))
 	_silent_end_hold()
 	_reset_call_state()
@@ -1727,7 +1728,7 @@ func _speak_line(line_id: String, text: String) -> void:
 	var baked: bool = _voice.speak(line_id, text)
 	if _voice_status == null:
 		return
-	if baked:
+	if baked or str(_voice.last_route) == "tts":
 		_voice_status.text = "♪ %s" % line_id
 	elif _voice.has_clip(line_id):
 		_voice_status.text = "♪ %s" % line_id

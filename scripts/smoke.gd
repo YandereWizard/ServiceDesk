@@ -81,6 +81,18 @@ func _run() -> void:
 
 
 func _test_rules() -> int:
+	if not GradeRules.checkpoint_greeting("How can I help? Thanks. This is the service desk."):
+		push_error("greeting checkpoint should accept the three keywords in any order")
+		return 1
+	if GradeRules.checkpoint_greeting("Hello, how can I help?"):
+		push_error("greeting checkpoint should miss without a thanks and the service desk")
+		return 1
+	if not GradeRules.checkpoint_closing("Is there anything else I can help with?"):
+		push_error("closing checkpoint should accept the standard line")
+		return 1
+	if GradeRules.checkpoint_closing("Have a good night"):
+		push_error("closing checkpoint should miss a bare goodbye")
+		return 1
 	var hi: Dictionary = GradeRules.score_greeting("Hi, how can I help?")
 	if float(hi.get("score", 0.0)) < 95.0:
 		push_error("greeting should score as a full hello")
@@ -299,12 +311,27 @@ func _test_hold() -> int:
 
 
 func _test_voice_guard() -> int:
+	var sweet: Dictionary = CallVoice.tune_for("Priya Raman", "apologetic")
+	var vp: Dictionary = CallVoice.tune_for("Chris Hale", "impatient_vp")
+	if float(vp.get("pitch", 1.0)) >= float(sweet.get("pitch", 1.0)):
+		push_error("an impatient VP should sit lower than an apologetic caller")
+		return 1
+	if float(vp.get("rate", 1.0)) <= float(sweet.get("rate", 1.0)):
+		push_error("an impatient VP should talk faster than an apologetic caller")
+		return 1
 	var voice := CallVoice.new()
 	add_child(voice)
 	voice.set_call("password_purge")
+	voice.set_speaker("Priya Raman", "apologetic")
 	voice.stop()
 	voice.speak("no_such_clip_smoke", "This line has no baked audio.")
+	if voice.last_route != "clip" and voice.last_route != "tts" and voice.last_route != "caption":
+		push_error("speak left an unknown route %s" % voice.last_route)
+		_drop(voice)
+		return 1
 	voice.stop()
+	voice.hold_speech(true)
+	voice.hold_speech(false)
 	_drop(voice)
 	return 0
 
@@ -923,6 +950,12 @@ func _test_loop_day() -> int:
 		var call := desk.current_call()
 		if phase_of(desk) == "ring":
 			desk.debug_answer()
+		elif phase_of(desk) == "intro":
+			desk.debug_greeting("How can I help? Thanks. This is the service desk.")
+			if not desk.greeting_passed:
+				push_error("scripted greeting should pass")
+				_drop(desk)
+				return 1
 		elif phase_of(desk) == "verify":
 			desk.debug_name(str(call.get("caller_name", "")))
 		elif phase_of(desk) == "detail":
@@ -939,6 +972,8 @@ func _test_loop_day() -> int:
 			desk.debug_walk()
 		elif phase_of(desk) == "fix":
 			desk.debug_fix_best()
+		elif phase_of(desk) == "closing":
+			desk.debug_closing("Is there anything else I can help with?")
 		elif phase_of(desk) == "close":
 			desk.debug_close()
 		elif phase_of(desk) == "break":
@@ -972,6 +1007,10 @@ func _test_loop_day() -> int:
 		push_error("clean closes should build a streak, got %d" % GameState.combo)
 		_drop(desk)
 		return 1
+	if desk.checkpoint_misses != 0:
+		push_error("scripted checkpoints missed %d" % desk.checkpoint_misses)
+		_drop(desk)
+		return 1
 	var complex: Dictionary = CallLoop.find_call("cx_outlook_search")
 	var prepared: Dictionary = complex.duplicate(true)
 	prepared["patience"] = 200
@@ -983,6 +1022,7 @@ func _test_loop_day() -> int:
 		_drop(desk)
 		return 1
 	desk.debug_answer()
+	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
 	desk.debug_name(str(prepared.get("caller_name", "")))
 	desk.debug_detail("match")
 	desk.debug_ask_relevant()
@@ -1003,13 +1043,14 @@ func _test_loop_day() -> int:
 	attack["patience"] = 200
 	desk.start_morning({"label": "Monday", "base_pay": 186, "retirement_goal": 3000000, "start_stress": 16, "calls": [attack]})
 	desk.debug_answer()
+	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
 	desk.debug_name("Alex Rivera")
 	var stress_before := GameState.stress
 	desk.debug_detail("match")
 	desk.debug_ask_relevant()
 	desk._apply_fix("unlock_account")
-	if phase_of(desk) != "close":
-		push_error("social engineer fix should reach close, phase %s" % phase_of(desk))
+	if phase_of(desk) != "closing":
+		push_error("social engineer fix should reach the closing check, phase %s" % phase_of(desk))
 		_drop(desk)
 		return 1
 	var bonus_before := GameState.unbanked_bonus()

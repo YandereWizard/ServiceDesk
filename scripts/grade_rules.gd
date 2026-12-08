@@ -88,6 +88,40 @@ static func _levenshtein(a: String, b: String) -> int:
 	return int(prev[m])
 
 
+## Spoken or typed open. Order does not matter. Needs a thanks,
+## the words "service desk", and an offer to help.
+static func checkpoint_greeting(text: String) -> bool:
+	var t := _normalize_speech(text)
+	if t == "":
+		return false
+	var flat := t.replace(" ", "")
+	var thanks := t.find("thank you") >= 0 or flat.find("thankyou") >= 0 or t.find("thank u") >= 0
+	for bit in t.split(" ", false):
+		if str(bit) == "thanks":
+			thanks = true
+	var desk := t.find("service desk") >= 0 or flat.find("servicedesk") >= 0
+	var help := t.find("help") >= 0
+	return thanks and desk and help
+
+
+## Closing line. "Is there anything else I can help with?" and close paraphrases.
+static func checkpoint_closing(text: String) -> bool:
+	var t := _normalize_speech(text)
+	if t.find("help") < 0:
+		return false
+	return t.find("anything else") >= 0 or t.find("something else") >= 0 or t.find("else i can") >= 0
+
+
+static func _normalize_speech(text: String) -> String:
+	var t := text.strip_edges().to_lower()
+	var marks: Array = [",", ".", "!", "?", ";", ":", "\"", "'", "-", "_"]
+	for mark in marks:
+		t = t.replace(str(mark), " ")
+	while t.find("  ") >= 0:
+		t = t.replace("  ", " ")
+	return t.strip_edges()
+
+
 static func score_greeting(text: String) -> Dictionary:
 	var t := text.strip_edges().to_lower()
 	if t.length() < 2:

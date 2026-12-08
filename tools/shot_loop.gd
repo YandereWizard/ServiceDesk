@@ -48,6 +48,10 @@ func _shoot() -> void:
 	await _grab("ringing")
 	var call := desk.current_call()
 	desk.debug_answer()
+	await _frames(2)
+	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
+	await _frames(2)
+	await _grab("greeting-toast")
 	desk.debug_name(str(call.get("caller_name", "")))
 	desk.debug_detail("match")
 	await _frames(2)
@@ -63,6 +67,7 @@ func _shoot() -> void:
 		"calls": [complex],
 	})
 	desk.debug_answer()
+	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
 	desk.debug_name(str(complex.get("caller_name", "")))
 	desk.debug_detail("match")
 	desk.debug_ask_relevant()
