@@ -50,7 +50,7 @@ func _build_ui() -> void:
 
 	var gear := Button.new()
 	gear.text = "Settings"
-	gear.tooltip_text = "Audio, microphone, push-to-talk, second window (Esc)"
+	gear.tooltip_text = "Audio, microphone, push-to-talk, second monitor (Esc)"
 	gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	gear.offset_left = -120.0
 	gear.offset_top = 16.0
@@ -59,6 +59,22 @@ func _build_ui() -> void:
 	_style_ghost_button(gear)
 	gear.pressed.connect(_open_settings)
 	add_child(gear)
+	var monitor := Button.new()
+	monitor.text = "One window"
+	monitor.tooltip_text = "Put the games on a second display, or keep them in this window."
+	monitor.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	monitor.offset_left = -248.0
+	monitor.offset_top = 16.0
+	monitor.offset_right = -128.0
+	monitor.offset_bottom = 48.0
+	_style_ghost_button(monitor)
+	monitor.pressed.connect(func() -> void:
+		SecondDisplay.toggle_mode()
+		monitor.text = "Two screens" if UserSettings.monitor_mode == "dual" else "One window"
+	)
+	if UserSettings.monitor_mode == "dual":
+		monitor.text = "Two screens"
+	add_child(monitor)
 
 	var plate := PanelContainer.new()
 	plate.set_anchors_and_offsets_preset(PRESET_CENTER)
@@ -158,7 +174,7 @@ func _build_ui() -> void:
 	center.add_child(note)
 
 	var dual := Label.new()
-	dual.text = "Settings (Esc): mic, volumes, push-to-talk. Hold V to talk. Typing always works."
+	dual.text = "Settings (Esc): mic, volumes, push-to-talk, one window or two screens. Hold V to talk. Tab opens the games."
 	dual.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dual.add_theme_font_size_override("font_size", 12)
 	dual.add_theme_color_override("font_color", MUTED)

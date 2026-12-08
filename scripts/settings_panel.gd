@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Settings overlay. Esc from the title or the desk.
-## Audio, microphone, push-to-talk, and the second window.
+## Audio, microphone, push-to-talk, and where the second monitor lives.
 
 signal closed
 
@@ -12,7 +12,10 @@ const TEXT := Color("e6edf2")
 const MUTED := Color("8a9ba8")
 const TICKET_BG := Color("161e28")
 
-var _toggle: CheckButton
+var _mode_dual: Button
+var _mode_single: Button
+var _full_check: CheckButton
+var _split_check: CheckButton
 var _screen_option: OptionButton
 var _screen_hint: Label
 var _panel_root: Control
@@ -99,14 +102,16 @@ func open() -> void:
 	visible = true
 	_start_meter()
 	call_deferred("_refresh_voice_status")
-	if _toggle:
-		_toggle.grab_focus()
+	SecondDisplay.set_ui_blocking(true)
+	if _mode_dual:
+		_mode_dual.grab_focus()
 
 
 func _close() -> void:
 	_capturing_ptt = false
 	_stop_meter()
 	visible = false
+	SecondDisplay.set_ui_blocking(false)
 	closed.emit()
 
 
@@ -268,18 +273,37 @@ func _build() -> void:
 	id_note.add_theme_color_override("font_color", MUTED)
 	v.add_child(id_note)
 
-	_add_section(v, "DISPLAY")
-	_toggle = CheckButton.new()
-	_toggle.text = "Second window"
-	_toggle.tooltip_text = "Open a Knowledge Base window on another screen (or offset on the same screen)."
-	_toggle.add_theme_color_override("font_color", TEXT)
-	_toggle.toggled.connect(_on_toggle)
-	v.add_child(_toggle)
+	_add_section(v, "SECOND MONITOR")
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	v.add_child(mode_row)
+	_mode_dual = Button.new()
+	_mode_dual.text = "Two screens"
+	_style_ghost(_mode_dual)
+	_mode_dual.pressed.connect(_on_mode_dual)
+	mode_row.add_child(_mode_dual)
+	_mode_single = Button.new()
+	_mode_single.text = "One window"
+	_style_ghost(_mode_single)
+	_mode_single.pressed.connect(_on_mode_single)
+	mode_row.add_child(_mode_single)
 	var dual_lbl := Label.new()
-	dual_lbl.text = "Dual display — Northwave KB + live ticket mirror"
+	dual_lbl.text = "Two screens puts the games on another display. One window keeps them here: Tab slides between the desk and the games."
+	dual_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dual_lbl.add_theme_font_size_override("font_size", 12)
 	dual_lbl.add_theme_color_override("font_color", MUTED)
 	v.add_child(dual_lbl)
+	_full_check = CheckButton.new()
+	_full_check.text = "Fullscreen on the second display"
+	_full_check.add_theme_color_override("font_color", TEXT)
+	_full_check.toggled.connect(_on_fullscreen)
+	v.add_child(_full_check)
+	_split_check = CheckButton.new()
+	_split_check.text = "Side by side when the window is wide"
+	_split_check.tooltip_text = "In one window, at 1500 pixels or wider, the desk and the games sit next to each other."
+	_split_check.add_theme_color_override("font_color", TEXT)
+	_split_check.toggled.connect(_on_split)
+	v.add_child(_split_check)
 	var screen_lbl := Label.new()
 	screen_lbl.text = "Target display"
 	screen_lbl.add_theme_font_size_override("font_size", 12)
@@ -336,7 +360,7 @@ func _refresh_from_settings() -> void:
 	_refreshing = true
 	_populate_screens()
 	_populate_mics()
-	_toggle.set_pressed_no_signal(UserSettings.second_window_enabled)
+	_refresh_mode_buttons()
 	_set_slider(_master, UserSettings.master_volume)
 	_set_slider(_ring, UserSettings.ring_volume)
 	_set_slider(_music, UserSettings.music_volume)
@@ -363,7 +387,7 @@ func _set_slider(slider: HSlider, linear: float) -> void:
 func _on_external_settings_changed() -> void:
 	if not visible:
 		return
-	_toggle.set_pressed_no_signal(UserSettings.second_window_enabled)
+	_refresh_mode_buttons()
 	_update_picker_enabled()
 	_refresh_ptt_button()
 
@@ -382,10 +406,10 @@ func _populate_screens() -> void:
 	_screen_option.select(idx)
 	if count == 1:
 		_screen_option.disabled = true
-		_screen_hint.text = "Only one monitor detected — the second window opens on this screen, offset so both stay visible."
+		_screen_hint.text = "Only one display is plugged in. Two screens switches back to one window until another display is connected."
 	else:
-		_screen_option.disabled = not UserSettings.second_window_enabled
-		_screen_hint.text = "Choose which monitor hosts the Knowledge Base window."
+		_screen_option.disabled = UserSettings.monitor_mode != "dual"
+		_screen_hint.text = "Choose which display hosts the games."
 
 
 func _populate_mics() -> void:
@@ -412,14 +436,40 @@ func _update_picker_enabled() -> void:
 	if count <= 1:
 		_screen_option.disabled = true
 	else:
-		_screen_option.disabled = not UserSettings.second_window_enabled
+		_screen_option.disabled = UserSettings.monitor_mode != "dual"
 
 
-func _on_toggle(pressed: bool) -> void:
-	UserSettings.set_second_window_enabled(pressed)
+func _refresh_mode_buttons() -> void:
+	var dual := UserSettings.monitor_mode == "dual"
+	if _mode_dual:
+		_mode_dual.text = "Two screens  ·  on" if dual else "Two screens"
+	if _mode_single:
+		var single_on := UserSettings.monitor_prompted and not dual
+		_mode_single.text = "One window  ·  on" if single_on else "One window"
+	if _full_check:
+		_full_check.set_pressed_no_signal(UserSettings.monitor_fullscreen)
+	if _split_check:
+		_split_check.set_pressed_no_signal(UserSettings.monitor_split)
+
+
+func _on_mode_dual() -> void:
+	UserSettings.set_monitor_mode("dual")
 	_update_picker_enabled()
-	if pressed and UserSettings.screen_count() > 1:
+	if UserSettings.screen_count() > 1 and _screen_option:
 		UserSettings.set_second_screen_index(_screen_option.get_selected_id())
+
+
+func _on_mode_single() -> void:
+	UserSettings.set_monitor_mode("single")
+	_update_picker_enabled()
+
+
+func _on_fullscreen(pressed: bool) -> void:
+	UserSettings.set_monitor_fullscreen(pressed)
+
+
+func _on_split(pressed: bool) -> void:
+	UserSettings.set_monitor_split(pressed)
 
 
 func _on_screen_selected(index: int) -> void:

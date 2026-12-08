@@ -1,0 +1,105 @@
+{
+ "laser_1": {
+  "dur": 0.2,
+  "peak_db": -7.02,
+  "rms_db": -18.96,
+  "clipped": false
+ },
+ "laser_2": {
+  "dur": 0.22,
+  "peak_db": -7.04,
+  "rms_db": -18.96,
+  "clipped": false
+ },
+ "laser_3": {
+  "dur": 0.24,
+  "peak_db": -7.38,
+  "rms_db": -18.96,
+  "clipped": false
+ },
+ "laser_charge": {
+  "dur": 0.595,
+  "peak_db": -12.45,
+  "rms_db": -22.02,
+  "clipped": false
+ },
+ "beam_loop": {
+  "dur": 2.0,
+  "peak_db": -15.65,
+  "rms_db": -24.91,
+  "clipped": false,
+  "loop": true
+ },
+ "beam_start": {
+  "dur": 0.595,
+  "peak_db": -10.28,
+  "rms_db": -20.99,
+  "clipped": false
+ },
+ "beam_end": {
+  "dur": 0.5,
+  "peak_db": -11.26,
+  "rms_db": -21.98,
+  "clipped": false
+ },
+ "explosion_s": {
+  "dur": 0.844,
+  "peak_db": -1.53,
+  "rms_db": -17.0,
+  "clipped": false
+ },
+ "explosion_m": {
+  "dur": 1.135,
+  "peak_db": -1.5,
+  "rms_db": -17.06,
+  "clipped": false
+ },
+ "explosion_l": {
+  "dur": 1.737,
+  "peak_db": -1.5,
+  "rms_db": -18.25,
+  "clipped": false
+ },
+ "upgrade": {
+  "dur": 1.801,
+  "peak_db": -4.0,
+  "rms_db": -19.0,
+  "clipped": false
+ },
+ "card_select": {
+  "dur": 0.742,
+  "peak_db": -4.85,
+  "rms_db": -22.0,
+  "clipped": false
+ },
+ "pickup_biomass": {
+  "dur": 0.364,
+  "peak_db": -10.21,
+  "rms_db": -22.0,
+  "clipped": false
+ },
+ "abduct_pop": {
+  "dur": 0.284,
+  "peak_db": -9.46,
+  "rms_db": -20.0,
+  "clipped": false
+ },
+ "hit_enemy": {
+  "dur": 0.124,
+  "peak_db": -3.99,
+  "rms_db": -18.96,
+  "clipped": false
+ },
+ "saucer_hit": {
+  "dur": 0.847,
+  "peak_db": -1.64,
+  "rms_db": -18.0,
+  "clipped": false
+ },
+ "wave_clear": {
+  "dur": 2.459,
+  "peak_db": -5.84,
+  "rms_db": -19.0,
+  "clipped": false
+ }
+}

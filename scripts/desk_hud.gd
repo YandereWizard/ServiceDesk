@@ -2,7 +2,7 @@ extends Control
 class_name DeskHud
 ## Northwave Floor 2 workstation.
 ## Ring → greet → name check → diagnose → resolve or escalate → close → grade.
-## Hold opens a slow stress-relief sorter (second window if it is on).
+## Hold opens a slow stress-relief sorter on the desk. Games live on the second monitor.
 
 signal call_finished(grade: Dictionary)
 signal restart_requested
@@ -81,6 +81,8 @@ var caller_id_roll: float = -1.0
 
 ## Smoke tests set this so phase beats don't wait on real timers.
 var fast_timers: bool = false
+var _monitor_btn: Button
+var _strip_tick: float = 0.0
 
 var _voice
 var _av
@@ -245,6 +247,10 @@ func _process(delta: float) -> void:
 			position = Vector2.ZERO
 	if _failed or not GameState.shift_active:
 		return
+	_strip_tick += delta
+	if _strip_tick >= 0.25:
+		_strip_tick = 0.0
+		_push_strip()
 	if _timing:
 		# fast_timers is the smoke hook: keep the call clock near zero so a
 		# scripted perfect run is graded on answers, not on frame stalls.
@@ -431,6 +437,7 @@ func _sync_second_display() -> void:
 		_public_department(),
 		sop
 	)
+	_push_strip()
 
 
 func _enter_ring() -> void:
@@ -1111,8 +1118,41 @@ func _on_hold_surface_lost() -> void:
 
 
 func _on_settings_changed() -> void:
+	_refresh_monitor_button()
 	if _on_hold:
 		call_deferred("_place_minigame")
+
+
+func _push_strip() -> void:
+	if not SecondDisplay.has_method("push_strip"):
+		return
+	var caller := "No caller"
+	var phase := "IDLE"
+	var patience := 1.0
+	var ringing := false
+	if not _call.is_empty():
+		caller = _public_caller()
+		phase = _phase_label.text if _phase_label else "IDLE"
+		if _on_hold:
+			phase = "ON HOLD"
+		if _patience_max > 0.0:
+			patience = clampf(_patience / _patience_max, 0.0, 1.0)
+		ringing = _phase == Phase.RING
+	SecondDisplay.push_strip(caller, phase, patience, ringing, GameState.stress)
+
+
+func _refresh_monitor_button() -> void:
+	if _monitor_btn == null:
+		return
+	if UserSettings.monitor_mode == "dual":
+		_monitor_btn.text = "Two screens"
+	else:
+		_monitor_btn.text = "One window"
+
+
+func _toggle_monitor_mode() -> void:
+	if SecondDisplay.has_method("toggle_mode"):
+		SecondDisplay.toggle_mode()
 
 
 func _refresh_hold_ui() -> void:
@@ -1779,6 +1819,14 @@ func _build_top_bar() -> Control:
 	_economy_label.add_theme_color_override("font_color", AMBER)
 	mid.add_child(_economy_label)
 	row.add_child(mid)
+	_monitor_btn = Button.new()
+	_monitor_btn.text = "One window"
+	_monitor_btn.tooltip_text = "Switch the games between this window and a second display. Tab still slides the page."
+	_monitor_btn.custom_minimum_size = Vector2(108, 34)
+	_style_ghost_button(_monitor_btn)
+	_monitor_btn.pressed.connect(_toggle_monitor_mode)
+	row.add_child(_monitor_btn)
+	_refresh_monitor_button()
 	_settings_btn = Button.new()
 	_settings_btn.text = "Settings"
 	_settings_btn.custom_minimum_size = Vector2(84, 34)

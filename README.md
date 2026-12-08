@@ -4,7 +4,7 @@ Workplace comedy helpdesk. Monday and Tuesday on Northwave Floor 2: take the cal
 
 **Design reference:** [THESIS.md](THESIS.md) — pillars, the current slice, and later milestones. Future features follow that document.
 
-**Engine:** Godot 4 · **Current slice (`0.5.0-week`):** Monday (8 calls) and Tuesday (8 harder calls). Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
+**Engine:** Godot 4 · **Current slice (`0.6.0-monitors`):** Monday (8 calls), Tuesday (8 harder calls), and three games on a second monitor. Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
 
 ## Requirements
 
@@ -36,11 +36,33 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 | Type in the line | Greeting, name, and free-typed questions. Always available. |
 | **Hold V** (default) | Push-to-talk. The transcript fills the current field. You still press the button to send it. |
 | **Hold Space** | Also push-to-talk, unless a text field is focused (then Space types). Turn this off in Settings. |
-| **Esc** | Settings: volumes, mic, push-to-talk key, caller-ID percent, second window. Also on the title screen. |
+| **Esc** | Settings: volumes, mic, push-to-talk key, caller-ID percent, one window or two screens. Also on the title screen. |
+| **Tab** | Slide between the desk and the second monitor. Does nothing while you are typing. On two screens it reminds you the games are on the other display. |
 | **Ready** | Skip the 15-second gap between calls. |
-| **Hold** | Put the caller on the sorter. Hold music plays until you return. |
+| **Hold** | Put the caller on the desk sorter. Hold music plays until you return. |
+| **One window / Two screens** | The button on the title and the desk. Same choice as Settings. |
+| **WASD** or arrows | Walk in Saucer Rampage. The mouse aims. The gun fires on its own. |
+| **N** | Call the next tower-defense wave early, while that game is on screen. |
 
-Settings persist in `user://settings.cfg` (master / ring / music / voice, input device, push-to-talk, Python interpreter, caller-ID override). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
+Settings persist in `user://settings.cfg` (master / ring / music / voice, input device, push-to-talk, Python interpreter, caller-ID override, monitor mode). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
+
+### Second monitor
+
+The first launch asks once. If two displays are plugged in, **Two screens** is the suggested choice. **One window** keeps the desk and the games in this window: **Tab** or the bar at the top slides between them, and a wide window (1500 pixels or more) can show them side by side when that option is on. Closing the game window, or unplugging the second display, falls back to one window and says so.
+
+The game picker offers three cards:
+
+| Card | Game | What you do | Stress |
+|------|------|-------------|--------|
+| Low | **Auto Slicer** | Drag through fruit. Auto-slice keeps going during a call and pays a little less. | Cuts ease stress, slowly, and a miss never adds any. |
+| Medium | **Saucer Rampage** | Top-down wave survival. Walk, the gun fires, orbs level you up. Pick 1 of 3 upgrades for this run. | Kills and wave clears ease stress. Dying adds a little. |
+| High | **Tower Defense IT** | Defend the server room. No autopilot. | Calling the next wave and clearing it eases a lot. A breach adds stress. The game keeps running during a call. |
+
+**Saucer Rampage** is an arena shooter. Farmers, then cops, then military, then a helicopter. Killing drops XP orbs. Filling the bar levels you up for a temporary pick. When the run ends, that progress becomes long-term XP for the armory: an XP boost, a bigger pickup radius, boots, vitals, and a tree for each gun. The guns are **Ray Blaster** (balanced, free), **Plasma Shotgun** (close spread), and **Disintegrator Beam** (a piercing beam). Walk over a pickup to use it: the saucer makes you invincible for a few seconds, the mothership beacon pulls every orb in, the robot mech is a short speed boost, and rapid fire shoots 50% faster. Auto-play walks, kites, and shoots, and it is worse than playing it yourself.
+
+Amounts live in `data/minigame_balance.json`. Game progress lives in `user://career.cfg` with the bank. The hold sorter stays on the desk. The second monitor has an **SOP** button for the current ticket.
+
+The on-foot alien, guns, orbs, pickups, and gun-tree icons are the v2 set in `assets/minigames/saucer/v2/`. Every filename and size is in the Saucer Rampage v2 section of `assets/minigames/README.md`. Humans, vehicles, and the helicopter still come from the first saucer atlas. The gun is its own sprite: the grip sits on the hand for the facing direction, and it rotates toward the aim. A loose PNG in `assets/minigames/saucer/` still overrides a matching atlas name.
 
 ### Voice input (optional)
 
@@ -98,13 +120,15 @@ godot4 --path /path/to/ServiceDesk
 | Greet → name → intake → diagnose → SOP or escalate → close → S–D | ✅ | — |
 | Stress at the top; 100 restarts that morning; bank and day index survive clock-out | ✅ | — |
 | Base pay + per-call bonus, end-of-day, progress toward $3M | ✅ | Persist across machines |
-| Hold sorter (main window, or the KB window when it is open) | ✅ | — |
+| Hold sorter on the desk (it does not move to the second monitor) | ✅ | — |
+| Second monitor: Auto Slicer, Saucer Rampage, Tower Defense IT | ✅ v2 alien, guns, orbs, pickups | — |
+| One window or two screens, remembered, with a first-launch prompt | ✅ | — |
 | Baked voice from `audio/calls/<voice_dir>/<line_id>.ogg` | ✅ espeak placeholders | Real VO, same paths |
 | Missing clip → captions. OS TTS only if `audio/general/text_to_speech` is on | ✅ | — |
 | `tts_stop` is not called while that setting is off | ✅ | — |
 | Push-to-talk records; offline STT if Vosk or whisper.cpp is installed | ✅ pipeline, model not bundled | Ship a model |
 | Settings: mic device, live meter, volume buses, saved to `user://settings.cfg` | ✅ | — |
-| Second window KB + live ticket | ✅ | — |
+| Call strip on the game screen (caller, patience, stress, ring flash) | ✅ | — |
 
 ## Regenerating AI voice clips
 
@@ -138,9 +162,12 @@ Details: `audio/calls/password_purge/README.md`.
 ```
 project.godot
 scenes/                 # main, shift_start, desk_hud
-scripts/                # desk, grades, pay, voice, KB window, hold sorter
+scripts/                # desk, grades, pay, voice, second monitor, hold sorter
+scripts/minigames/       # slicer, saucer arena, tower defense
 data/shift_monday.json   # 8-call queue + bench
 data/shift_tuesday.json  # next morning, 8 harder calls
+data/minigame_balance.json
+assets/minigames/        # art and ogg, including the Saucer Rampage v2 alien set
 data/calls/              # one JSON per caller
 data/voice/manifest.json
 data/audio/CREDITS.md    # ring + hold beds (CC0, synthesized)
@@ -172,4 +199,5 @@ godot --headless --path . res://scenes/smoke.tscn
 - Stress at 100 ends the shift and restarts that morning.
 - Decline twice forces the call onto your headset (with stress).
 - Camera and speech are optional. Play fully on the keyboard.
-- **Settings:** title screen or Esc. Mic device, live level, master / ring / music / voice, push-to-talk key. Second window mirrors the KB. Saved to `user://settings.cfg`.
+- **Settings:** title screen or Esc. Mic device, live level, master / ring / music / voice, push-to-talk key, one window or two screens. Saved to `user://settings.cfg`.
+- **Tab** opens the games. They keep running when you go back to a call. Auto Slicer and Saucer Rampage can play themselves. Tower Defense does not.

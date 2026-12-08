@@ -1,0 +1,648 @@
+{
+ "image": "atlas_saucer.png",
+ "size": [
+  2048,
+  2048
+ ],
+ "sprites": {
+  "card_frame_sheet": {
+   "x": 0,
+   "y": 0,
+   "w": 600,
+   "h": 280,
+   "frame_w": 200,
+   "frame_h": 280,
+   "frames": 3
+  },
+  "beam_cone_sheet": {
+   "x": 602,
+   "y": 0,
+   "w": 768,
+   "h": 256,
+   "frame_w": 128,
+   "frame_h": 256,
+   "frames": 6
+  },
+  "explosion_sheet": {
+   "x": 0,
+   "y": 282,
+   "w": 1024,
+   "h": 128,
+   "frame_w": 128,
+   "frame_h": 128,
+   "frames": 8
+  },
+  "helicopter_boss_sheet": {
+   "x": 1026,
+   "y": 282,
+   "w": 768,
+   "h": 128,
+   "frame_w": 192,
+   "frame_h": 128,
+   "frames": 4
+  },
+  "shockwave_sheet": {
+   "x": 0,
+   "y": 412,
+   "w": 640,
+   "h": 128,
+   "frame_w": 128,
+   "frame_h": 128,
+   "frames": 5
+  },
+  "saucer_shield_sheet": {
+   "x": 642,
+   "y": 412,
+   "w": 576,
+   "h": 128,
+   "frame_w": 192,
+   "frame_h": 128,
+   "frames": 3
+  },
+  "saucer_idle_sheet": {
+   "x": 1220,
+   "y": 412,
+   "w": 640,
+   "h": 96,
+   "frame_w": 160,
+   "frame_h": 96,
+   "frames": 4
+  },
+  "tank_drive_sheet": {
+   "x": 0,
+   "y": 542,
+   "w": 640,
+   "h": 96,
+   "frame_w": 160,
+   "frame_h": 96,
+   "frames": 4
+  },
+  "abduct_swirl_sheet": {
+   "x": 642,
+   "y": 542,
+   "w": 576,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 6
+  },
+  "tractor_drive_sheet": {
+   "x": 1220,
+   "y": 542,
+   "w": 512,
+   "h": 96,
+   "frame_w": 128,
+   "frame_h": 96,
+   "frames": 4
+  },
+  "tank_fire_sheet": {
+   "x": 0,
+   "y": 640,
+   "w": 480,
+   "h": 96,
+   "frame_w": 160,
+   "frame_h": 96,
+   "frames": 3
+  },
+  "saucer_damaged_1": {
+   "x": 482,
+   "y": 640,
+   "w": 160,
+   "h": 96,
+   "frame_w": 160,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "saucer_damaged_2": {
+   "x": 644,
+   "y": 640,
+   "w": 160,
+   "h": 96,
+   "frame_w": 160,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "saucer_nopilot": {
+   "x": 806,
+   "y": 640,
+   "w": 160,
+   "h": 96,
+   "frame_w": 160,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_abduct_range": {
+   "x": 968,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_beam_power": {
+   "x": 1066,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_biomass": {
+   "x": 1164,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_bomb": {
+   "x": 1262,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_chain_explosion": {
+   "x": 1360,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_crit_chance": {
+   "x": 1458,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_drones": {
+   "x": 1556,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_fire_rate": {
+   "x": 1654,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_laser_damage": {
+   "x": 1752,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_saucer_armor": {
+   "x": 1850,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_slow_time": {
+   "x": 1948,
+   "y": 640,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "run_icon_thrusters": {
+   "x": 0,
+   "y": 738,
+   "w": 96,
+   "h": 96,
+   "frame_w": 96,
+   "frame_h": 96,
+   "frames": 1
+  },
+  "tree_node_sheet": {
+   "x": 98,
+   "y": 738,
+   "w": 264,
+   "h": 88,
+   "frame_w": 88,
+   "frame_h": 88,
+   "frames": 3
+  },
+  "jeep_drive_sheet": {
+   "x": 364,
+   "y": 738,
+   "w": 512,
+   "h": 80,
+   "frame_w": 128,
+   "frame_h": 80,
+   "frames": 4
+  },
+  "patrolcar_drive_sheet": {
+   "x": 878,
+   "y": 738,
+   "w": 512,
+   "h": 72,
+   "frame_w": 128,
+   "frame_h": 72,
+   "frames": 4
+  },
+  "tiles_farm_sheet": {
+   "x": 1392,
+   "y": 738,
+   "w": 512,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 8
+  },
+  "tiles_military_sheet": {
+   "x": 0,
+   "y": 836,
+   "w": 512,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 8
+  },
+  "tiles_town_sheet": {
+   "x": 514,
+   "y": 836,
+   "w": 512,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 8
+  },
+  "alien_run_sheet": {
+   "x": 1028,
+   "y": 836,
+   "w": 384,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 6
+  },
+  "cop_walk_sheet": {
+   "x": 1414,
+   "y": 836,
+   "w": 384,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 6
+  },
+  "farmer_walk_sheet": {
+   "x": 0,
+   "y": 902,
+   "w": 384,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 6
+  },
+  "smoke_puff_sheet": {
+   "x": 386,
+   "y": 902,
+   "w": 384,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 6
+  },
+  "soldier_walk_sheet": {
+   "x": 772,
+   "y": 902,
+   "w": 384,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 6
+  },
+  "abduct_pop_sheet": {
+   "x": 1158,
+   "y": 902,
+   "w": 320,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 5
+  },
+  "laser_impact_sheet": {
+   "x": 1480,
+   "y": 902,
+   "w": 320,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 5
+  },
+  "alien_idle_sheet": {
+   "x": 0,
+   "y": 968,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 4
+  },
+  "cop_attack_sheet": {
+   "x": 258,
+   "y": 968,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 4
+  },
+  "farmer_attack_sheet": {
+   "x": 516,
+   "y": 968,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 4
+  },
+  "soldier_attack_sheet": {
+   "x": 774,
+   "y": 968,
+   "w": 256,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 4
+  },
+  "alien_shoot_sheet": {
+   "x": 1032,
+   "y": 968,
+   "w": 192,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 3
+  },
+  "cop_abducted_sheet": {
+   "x": 1226,
+   "y": 968,
+   "w": 128,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 2
+  },
+  "farmer_abducted_sheet": {
+   "x": 1356,
+   "y": 968,
+   "w": 128,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 2
+  },
+  "soldier_abducted_sheet": {
+   "x": 1486,
+   "y": 968,
+   "w": 128,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 2
+  },
+  "tree_icon_beam_tech": {
+   "x": 1616,
+   "y": 968,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_bio_lab": {
+   "x": 1682,
+   "y": 968,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_brain_jar": {
+   "x": 1748,
+   "y": 968,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_cloaking": {
+   "x": 1814,
+   "y": 968,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_death_ray": {
+   "x": 1880,
+   "y": 968,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_drone_bay": {
+   "x": 1946,
+   "y": 968,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_energy_core": {
+   "x": 0,
+   "y": 1034,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_hull_plating": {
+   "x": 66,
+   "y": 1034,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_mind_control": {
+   "x": 132,
+   "y": 1034,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_scrap_magnet": {
+   "x": 198,
+   "y": 1034,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_shield_matrix": {
+   "x": 264,
+   "y": 1034,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "tree_icon_warp_drive": {
+   "x": 330,
+   "y": 1034,
+   "w": 64,
+   "h": 64,
+   "frame_w": 64,
+   "frame_h": 64,
+   "frames": 1
+  },
+  "laser_muzzle_sheet": {
+   "x": 396,
+   "y": 1034,
+   "w": 192,
+   "h": 48,
+   "frame_w": 48,
+   "frame_h": 48,
+   "frames": 4
+  },
+  "hud_icons_sheet": {
+   "x": 590,
+   "y": 1034,
+   "w": 192,
+   "h": 32,
+   "frame_w": 32,
+   "frame_h": 32,
+   "frames": 6
+  },
+  "saucer_shadow": {
+   "x": 784,
+   "y": 1034,
+   "w": 160,
+   "h": 32,
+   "frame_w": 160,
+   "frame_h": 32,
+   "frames": 1
+  },
+  "laser_beam_tile": {
+   "x": 946,
+   "y": 1034,
+   "w": 64,
+   "h": 24,
+   "frame_w": 64,
+   "frame_h": 24,
+   "frames": 1
+  },
+  "laser_bolt_sheet": {
+   "x": 1012,
+   "y": 1034,
+   "w": 256,
+   "h": 16,
+   "frame_w": 64,
+   "frame_h": 16,
+   "frames": 4
+  },
+  "proj_missile_sheet": {
+   "x": 1270,
+   "y": 1034,
+   "w": 80,
+   "h": 16,
+   "frame_w": 40,
+   "frame_h": 16,
+   "frames": 2
+  },
+  "beam_mote_sheet": {
+   "x": 1352,
+   "y": 1034,
+   "w": 64,
+   "h": 16,
+   "frame_w": 16,
+   "frame_h": 16,
+   "frames": 4
+  },
+  "debris_sheet": {
+   "x": 1418,
+   "y": 1034,
+   "w": 64,
+   "h": 16,
+   "frame_w": 16,
+   "frame_h": 16,
+   "frames": 4
+  },
+  "proj_pitchfork": {
+   "x": 1484,
+   "y": 1034,
+   "w": 32,
+   "h": 16,
+   "frame_w": 32,
+   "frame_h": 16,
+   "frames": 1
+  },
+  "proj_tank_shell": {
+   "x": 1518,
+   "y": 1034,
+   "w": 24,
+   "h": 12,
+   "frame_w": 24,
+   "frame_h": 12,
+   "frames": 1
+  },
+  "tree_link_sheet": {
+   "x": 1544,
+   "y": 1034,
+   "w": 128,
+   "h": 10,
+   "frame_w": 64,
+   "frame_h": 10,
+   "frames": 2
+  },
+  "proj_bullet": {
+   "x": 1674,
+   "y": 1034,
+   "w": 16,
+   "h": 8,
+   "frame_w": 16,
+   "frame_h": 8,
+   "frames": 1
+  }
+ }
+}

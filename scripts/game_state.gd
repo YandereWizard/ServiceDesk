@@ -36,6 +36,9 @@ var retirement_goal: int = DEFAULT_GOAL
 var day_label: String = "Monday"
 
 var _clock_bucket: int = -1
+var _minigames: Dictionary = {}
+var _mg_dirty: bool = false
+var _mg_wait: float = 0.0
 
 
 func _ready() -> void:
@@ -43,6 +46,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _mg_dirty:
+		_mg_wait -= delta
+		if _mg_wait <= 0.0:
+			save_career()
 	if not clock_running or not shift_active:
 		return
 	real_elapsed += delta
@@ -231,6 +238,11 @@ func load_career() -> void:
 	stress_deaths = int(cfg.get_value("career", "stress_deaths", 0))
 	if day_index < 0:
 		day_index = 0
+	var raw := str(cfg.get_value("career", "minigames", ""))
+	if raw != "":
+		var parsed: Variant = JSON.parse_string(raw)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_minigames = parsed
 
 
 func save_career() -> void:
@@ -241,4 +253,40 @@ func save_career() -> void:
 	cfg.set_value("career", "day_index", day_index)
 	cfg.set_value("career", "calls_taken", calls_taken)
 	cfg.set_value("career", "stress_deaths", stress_deaths)
+	cfg.set_value("career", "minigames", JSON.stringify(_minigames))
+	_mg_dirty = false
+	_mg_wait = 0.0
 	cfg.save(CAREER_PATH)
+
+
+func mg_has(key: String) -> bool:
+	return _minigames.has(key)
+
+
+func mg_int(key: String, default_value: int = 0) -> int:
+	if not _minigames.has(key):
+		return int(default_value)
+	return int(_minigames[key])
+
+
+func mg_bool(key: String, default_value: bool = false) -> bool:
+	if not _minigames.has(key):
+		return bool(default_value)
+	return bool(_minigames[key])
+
+
+func mg_set(key: String, value) -> void:
+	_minigames[key] = value
+	_mg_dirty = true
+	_mg_wait = 2.0
+
+
+func mg_snapshot() -> Dictionary:
+	return _minigames.duplicate(true)
+
+
+func mg_restore(data: Dictionary) -> void:
+	_minigames = data.duplicate(true)
+	_mg_dirty = false
+	_mg_wait = 0.0
+	save_career()

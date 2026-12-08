@@ -1,0 +1,43 @@
+{
+  "slicer": {
+    "relief_slice_auto": 0.055,
+    "relief_slice_manual": 0.11,
+    "relief_combo_step": 0.012,
+    "relief_cap_per_sec": 0.42,
+    "points_slice": 1,
+    "points_manual_bonus": 1,
+    "cost_speed": [18, 45, 100, 180],
+    "cost_multi": [28, 75, 150],
+    "cost_auto": [12, 36, 85, 170],
+    "cost_juice": [22, 60, 130, 240]
+  },
+  "saucer": {
+    "relief_kill": 0.2,
+    "relief_wave": 1.25,
+    "relief_victory": 1.8,
+    "stress_death": 4.0,
+    "relief_cap_per_sec": 0.8,
+    "meta_per_level": 2,
+    "meta_per_wave": 3,
+    "meta_xp_ratio": 0.12,
+    "meta_victory_bonus": 8,
+    "unlock_shotgun": 40,
+    "unlock_beam": 75,
+    "cost_shared": [15, 32, 58, 96, 150],
+    "cost_gun": [12, 28, 55, 90]
+  },
+  "tower": {
+    "relief_wave": 2.6,
+    "relief_early_call": 2.0,
+    "stress_breach": 3.0,
+    "stress_wipe": 6.0,
+    "relief_cap_per_sec": 1.15,
+    "start_bytes": 130,
+    "bytes_kill": 7,
+    "cost_firewall": 50,
+    "cost_antivirus": 75,
+    "cost_sysadmin": 80,
+    "cost_patch": 115,
+    "cost_meta": [35, 80, 150]
+  }
+}

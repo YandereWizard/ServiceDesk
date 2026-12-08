@@ -116,7 +116,7 @@ One complete IT help desk workday, about 12 minutes. All player input is typed. 
 
 ### What main ships now
 
-The current slice is `0.5.0-week` (Monday plus Tuesday). Later milestones below are still ahead of it.
+The current slice is `0.6.0-monitors` (Monday, Tuesday, and three second-monitor games). Later milestones below are still ahead of it where this table says so.
 
 | Area | Shipping slice | Still ahead of this slice |
 |------|----------------|---------------------------|
@@ -127,7 +127,7 @@ The current slice is `0.5.0-week` (Monday plus Tuesday). Later milestones below 
 | Stress | Monday starts at 16. Tuesday starts at 20. At 100 the death screen says you died at the desk and restarts **that** morning. Days already clocked out stay in the bank. The failed morning is not paid. The between-call break eases stress by 0.35 per second. | Hardcore, where death ends the run |
 | Patience | A bar on the ticket. Calm waits longest, then anxious, then angry; the VIP is shorter, and Tuesday is shorter than Monday. Hold, a long idle, and an irrelevant question drain it faster. Crossing a threshold plays an impatience line and adds stress. At 0 the caller hangs up. | A locked table for every later day |
 | Pay | $186 base plus the per-call bonus, both days. Payday shows base, bonuses, the bank, and how many shifts like this one sit between the player and $3M. Clock-out writes `user://career.cfg` (bank, days finished, day index, calls taken, stress deaths). Eight S grades pay $186 + $576 = $762, not the ~$150,000 pacing average. | Investing, gambling, and a pay tune that can actually reach $3M in about 20 days |
-| Relief | One low-risk game: sort a side-queue card into Spam / To-do / Escalate while the caller is on hold. A right bin eases stress by 1.2. A wrong bin adds 2. The call clock keeps running, so hold time costs the speed grade. Hold music loops on the Music bus until the sorter ends. The sorter sits on the desk, and moves under the KB on the second window when that window is open. The SOP stays visible once intake has unlocked it. There is no "getting caught." | Medium- and high-risk games, and a catch penalty |
+| Relief | The hold sorter stays on the desk: a right bin eases stress by 1.2, a wrong bin adds 2, and hold time still costs the speed grade. The second monitor is a separate surface with three games. Low: Auto Slicer, cuts ease stress and a miss never adds any. Medium: Saucer Rampage, kills and wave clears ease stress, dying adds a little. High: Tower Defense IT, an early wave and a clear ease a lot, a breach adds stress, and it keeps running during a call. The numbers are the slice tune in `data/minigame_balance.json`, not a locked table. The desk SOP stays on the ticket. The game screen has an SOP button. There is no "getting caught." | A catch penalty |
 | Audio | Ring (`audio/sfx/ring.wav`) loops on the Ring bus until accept or decline. Hold music (`audio/sfx/hold_music.wav`) loops while the sorter is up. Both are original synthesis, public domain (CC0). See `data/audio/CREDITS.md`. | — |
 | Voice | Baked espeak-ng placeholders for three personalities across issue types, including Tuesday's new types and the intake / impatience lines, at `audio/calls/<voice_dir>/<line_id>.ogg`. Harper and Quinn still share `angry/outage`, so those spoken lines match. Morgan's password lines still live in `audio/calls/password_purge/`. | A commercial-use license check and quality VO |
 | Input | Greeting, name, questions, and close can be typed. Hold **V** (or Space when a field is not focused) records from the selected mic. `tools/stt_helper.py` fills the field if Vosk or whisper.cpp is installed; otherwise it reports unavailable and typing continues. Windows launches it with `py -3`, then `python`, then `python3` (Linux and macOS: `python3`, then `python`). Settings can store an interpreter path, and shows whether Python and a model were found. A spoken name matches if case, punctuation, and a small edit distance line up. The player confirms before the line is sent. Settings (title or Esc) pick the input device, show a live meter, and set master / ring / music / voice. Saved in `user://settings.cfg`. `audio/driver/enable_input` is on. | A model shipped with the game, so speech works on a fresh install |
@@ -137,7 +137,7 @@ The current slice is `0.5.0-week` (Monday plus Tuesday). Later milestones below 
 Each one extends the first playable and still follows the pillars.
 
 1. **Speech recognition, finished.** The desk already records and calls a local helper. What is left is a model in the repo (or a documented install that playtesters actually have) and phrase checks on the procedure steps. Typing stays.
-2. **Medium- and high-risk relief games** on the second monitor, with the same rule: wins ease stress slowly, losses hurt, and the cost (time, getting caught) keeps them from being spammed.
+2. **Medium- and high-risk relief games.** Shipped in this slice as Saucer Rampage and Tower Defense IT, plus Auto Slicer on the low card. Wins ease stress, losses hurt, and the per-second cap in the balance file keeps slicing and killing from wiping the meter. Getting caught is still not in. The milestone item that remains is the catch.
 3. **Fake investing and fake gambling.** In-game currency only. No real-money purchases. No loot boxes. Ship with the Simulated Gambling descriptor.
 4. **The full run.** About 20 days, about four hours, aimed at $3M. Tune pay, bonuses, and returns so a full run can get there.
 5. **Unlimited mode.** The $3M finish line is gone.
@@ -165,7 +165,7 @@ Unset on purpose. A feature pull request should leave these alone, or close one 
 - Who catches a player on a relief game (a lead, monitoring software, the caller hearing it), how often that happens at each risk tier, and the penalty (stress, a lost bonus, a strike, or worse). Monday has no catch.
 - Whether the low-risk sorter can be caught, or only the medium- and high-risk games.
 - Settled for this slice: hold time counts against the speed grade, because the call clock keeps running. Patience is a visible bar with a per-caller rate (calm, anxious, angry, VIP, and a Tuesday cut). Hold, idle, and a useless question drain it faster. Emptying it hangs the caller up, grades the call D, and adds stress. Impatience lines add a little stress on the way down.
-- Settled for Monday: the sorter does not cover the SOP. On the second window it sits under the ticket mirror and the KB, so the fix stays on screen. Whether a later game should hide the SOP is still open.
+- Settled for this slice: the sorter stays on the desk and does not cover the SOP. The games do not cover it either. The second monitor has an SOP button that shows the ticket's current text. Who catches a player, and whether a later game should hide that SOP, are still open.
 
 ### Calls and grades
 

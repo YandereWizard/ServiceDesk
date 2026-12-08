@@ -18,7 +18,26 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	GameState.shift_failed.connect(_on_shift_failed)
+	if not get_viewport().size_changed.is_connected(_apply_monitor_layout):
+		get_viewport().size_changed.connect(_apply_monitor_layout)
+	if not SecondDisplay.layout_changed.is_connected(_apply_monitor_layout):
+		SecondDisplay.layout_changed.connect(_apply_monitor_layout)
 	_show_shift_start()
+
+
+func _apply_monitor_layout() -> void:
+	var split := SecondDisplay.desk_is_split()
+	for child in get_children():
+		if not (child is Control):
+			continue
+		child.anchor_left = 0.0
+		child.anchor_top = 0.0
+		child.anchor_bottom = 1.0
+		child.anchor_right = 0.5 if split else 1.0
+		child.offset_left = 0.0
+		child.offset_top = 0.0
+		child.offset_right = 0.0
+		child.offset_bottom = 0.0
 
 
 func _show_shift_start() -> void:
@@ -37,6 +56,7 @@ func _show_shift_start() -> void:
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	screen.shift_started.connect(_on_shift_started)
 	add_child(screen)
+	_apply_monitor_layout()
 
 
 func _on_shift_started() -> void:
@@ -79,6 +99,7 @@ func _mount_desk() -> void:
 	desk.break_finished.connect(_on_break_finished)
 	_desk = desk
 	add_child(desk)
+	_apply_monitor_layout()
 	_push_call()
 
 
@@ -125,6 +146,7 @@ func _boot_summary() -> void:
 	screen.clocked_out.connect(func() -> void: call_deferred("_show_shift_start"))
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(screen)
+	_apply_monitor_layout()
 	screen.setup(payload)
 
 
@@ -138,6 +160,7 @@ func _boot_death() -> void:
 	screen.restart_morning.connect(func() -> void: call_deferred("_boot_day"))
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(screen)
+	_apply_monitor_layout()
 	screen.setup(snap)
 
 
