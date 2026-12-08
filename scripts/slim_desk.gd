@@ -57,6 +57,19 @@ var _hold: HoldMinigame
 var _settings: CanvasLayer
 var _ring_tween: Tween
 var _pay_tween: Tween
+var _looked_up: bool = false
+var _answer_btn: Button
+var _answer_wrap: Control
+var _answer_buzz: bool = false
+var _answer_buzz_t: float = 0.0
+var _notes_caption: Label
+var _notes_panel: PanelContainer
+var _notes_scroll: ScrollContainer
+var _notes_box: VBoxContainer
+var _note_keys: Dictionary = {}
+var _you_bubble: PanelContainer
+var _you_label: Label
+var _stt_hinted: bool = false
 
 var _bg: ColorRect
 var _day: Label
@@ -110,6 +123,9 @@ func _ready() -> void:
 	add_child(_settings)
 	_av.set_expected_name("")
 	_av.mic_transcript_ready.connect(_on_transcript)
+	_av.partial_heard.connect(_on_partial)
+	_av.mic_unavailable.connect(_on_mic_unavailable)
+	_av.recording_changed.connect(_on_recording)
 	GameState.stress_changed.connect(_on_stress)
 	GameState.grades_changed.connect(_refresh_pay)
 	UserSettings.settings_changed.connect(_on_settings)
@@ -134,6 +150,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_buzz_answer(delta)
 	if _failed or _paused or not GameState.shift_active:
 		return
 	if phase == "break":
@@ -191,6 +208,10 @@ func _input(event: InputEvent) -> void:
 		if key.pressed:
 			_idle = 0.0
 			_av.start_push_to_talk()
+			if _av.live_is_down():
+				_on_mic_unavailable()
+			else:
+				_show_you("…")
 		else:
 			_av.stop_push_to_talk()
 		return
@@ -478,6 +499,8 @@ func _reset_call() -> void:
 	_greet_hit = 0
 	_close_hit = 0
 	greeting_passed = false
+	_looked_up = false
+	_clear_notes()
 	var questions: Array = _call.get("questions", [])
 	for question in questions:
 		if typeof(question) == TYPE_DICTIONARY:
@@ -515,6 +538,8 @@ func _enter_ring(note: String = "") -> void:
 	_refresh_badge()
 	if _toast:
 		_toast.visible = false
+	if _you_bubble:
+		_you_bubble.visible = false
 	_start_ring()
 	if _beds:
 		_beds.play_ring()
@@ -600,14 +625,21 @@ func _skip_greeting() -> void:
 
 
 func _finish_greeting(ok: bool) -> void:
+	var said := ""
+	if _greet_edit:
+		said = _greet_edit.text.strip_edges()
+	if said != "":
+		_note("You said: %s" % _clip(said, 80), "you")
 	if ok:
 		greeting_passed = true
 		_greet_hit = 0
+		_note("Greeting passed", "action")
 		_show_toast("✓ Greeting checked: passed", true)
 	else:
 		greeting_passed = false
 		_greet_hit = 1
 		checkpoint_misses += 1
+		_note("Greeting missed", "action")
 		_show_toast("Greeting missed · small rating hit", false)
 	_enter_verify()
 
@@ -617,6 +649,7 @@ func _enter_verify() -> void:
 	_sync_softphone()
 	_paint_caller(false)
 	_caller_says("intro", str(_call.get("intro", "Hello?")))
+	_note("Issue: %s" % _clip(str(_call.get("subject", "the ticket")), 80), "fact")
 	_ticket_id.text = str(_call.get("ticket_id", "INC"))
 	_subject.text = "Verify the caller"
 	_paint_steps()
@@ -661,20 +694,43 @@ func _submit_name() -> void:
 	_idle = 0.0
 	_quiet()
 	if GradeRules.names_match(typed, str(_call.get("caller_name", ""))):
-		_name_ok = true
 		_sfx.play_click()
-		_enter_detail()
+		_pull_account(true)
+		_enter_ask()
 		return
 	_name_attempts += 1
 	_name_ok = false
 	_sfx.play_click()
-	if _name_attempts >= 2:
+	if _name_attempts >= 3:
 		GameState.note_streak("break")
-		GameState.add_stress(8.0)
-		_say("Two misses. The directory is all you have, and the portrait stays a question mark.")
-		_enter_detail()
+		GameState.add_stress(18.0)
+		_show_toast("Looked them up for you (+stress)", false)
+		_say("Looked them up for you.")
+		_pull_account(false)
+		_enter_ask()
 		return
 	_show_name_entry(true)
+
+
+func _pull_account(named: bool) -> void:
+	_name_ok = named
+	_looked_up = true
+	_bad_verify = not CallLoop.detail_ok(_call)
+	_paint_caller(true)
+	if named:
+		_note("Name verified · %s" % str(_call.get("caller_name", "")), "action")
+	else:
+		_note("Looked up after 3 misses", "action")
+	_note("Account · %s · %s" % [str(_call.get("department", "")), str(_call.get("employee_id", ""))], "fact")
+	if _bad_verify:
+		_note(_red_flag(), "flag")
+
+
+func _red_flag() -> String:
+	var by_id := CallLoop.lookup_id(CallLoop.claimed_id(_call))
+	if by_id.is_empty() or str(by_id.get("name", "")) != str(_call.get("caller_name", "")):
+		return "Caller ID doesn't match the number on file"
+	return "Account belongs to someone on PTO"
 
 
 func _ask_name_again() -> void:
@@ -815,12 +871,15 @@ func _ask(question: Dictionary) -> void:
 	question["_asked"] = true
 	_sfx.play_click()
 	_caller_says(str(question.get("id", "ask")), str(question.get("answer", "")))
+	_note(_fact_line(question), "fact")
 	if bool(question.get("relevant", false)):
 		_relevant += 1
 	else:
 		GameState.add_stress(2.0)
 		_patience = maxf(_patience - 8.0, 0.0)
 		_refresh_patience()
+	if _relevant >= 2:
+		_note("Sounds like: %s" % _sounds_like(), "hint")
 	var need := int(_call.get("ask_need", 2))
 	if _relevant < need:
 		_enter_ask()
@@ -978,6 +1037,9 @@ func _apply_fix(fix_id: String) -> void:
 	_sfx.play_click()
 	if _kb_done:
 		_call["kb_done"] = true
+	if fix_id == "escalate_security" and _bad_verify:
+		_verified_action = "security"
+	_note("Fix tried: %s" % _fix_label(fix_id), "action")
 	_fix = CallLoop.grade_fix(_call, fix_id, _bad_verify)
 	_caller_says("fix_%s" % fix_id, str(_fix.get("line", "")))
 	_enter_close()
@@ -1468,9 +1530,34 @@ func _build() -> void:
 	_softphone_row.add_theme_constant_override("separation", 8)
 	_softphone_row.visible = false
 	caller_col_outer.add_child(_softphone_row)
-	var answer := _softphone_button("Answer", Color("1f8a4c"), Color("176b3a"))
-	answer.pressed.connect(_answer)
-	_softphone_row.add_child(answer)
+	_answer_wrap = Control.new()
+	_answer_wrap.custom_minimum_size = Vector2(110, 44)
+	_answer_wrap.size_flags_horizontal = SIZE_EXPAND_FILL
+	_answer_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_softphone_row.add_child(_answer_wrap)
+	_answer_btn = _softphone_button("Answer", Color("1f8a4c"), Color("176b3a"))
+	_answer_btn.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_answer_btn.pressed.connect(_answer)
+	_answer_wrap.add_child(_answer_btn)
+	_notes_caption = Label.new()
+	_notes_caption.text = "Notes"
+	_notes_caption.theme_type_variation = "MutedLabel"
+	_notes_caption.add_theme_font_size_override("font_size", 11)
+	_notes_caption.visible = false
+	caller_col_outer.add_child(_notes_caption)
+	_notes_panel = PanelContainer.new()
+	_notes_panel.theme_type_variation = "InsetPanel"
+	_notes_panel.visible = false
+	caller_col_outer.add_child(_notes_panel)
+	_notes_scroll = ScrollContainer.new()
+	_notes_scroll.custom_minimum_size = Vector2(260, 132)
+	_notes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_notes_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	_notes_panel.add_child(_notes_scroll)
+	_notes_box = VBoxContainer.new()
+	_notes_box.size_flags_horizontal = SIZE_EXPAND_FILL
+	_notes_box.add_theme_constant_override("separation", 2)
+	_notes_scroll.add_child(_notes_box)
 	var decline := _softphone_button("Decline", Color("c4314b"), Color("a1263c"))
 	decline.pressed.connect(_decline)
 	_softphone_row.add_child(decline)
@@ -1565,6 +1652,26 @@ func _build() -> void:
 	toast_m.add_theme_constant_override("margin_top", 8)
 	toast_m.add_theme_constant_override("margin_bottom", 8)
 	_toast.add_child(toast_m)
+	_you_bubble = PanelContainer.new()
+	_you_bubble.visible = false
+	_you_bubble.mouse_filter = MOUSE_FILTER_IGNORE
+	_you_bubble.theme_type_variation = "SurfacePanel"
+	_you_bubble.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	_you_bubble.offset_left = -280
+	_you_bubble.offset_right = 280
+	_you_bubble.offset_top = -132
+	_you_bubble.offset_bottom = -86
+	add_child(_you_bubble)
+	var you_m := MarginContainer.new()
+	you_m.add_theme_constant_override("margin_left", 12)
+	you_m.add_theme_constant_override("margin_right", 12)
+	you_m.add_theme_constant_override("margin_top", 6)
+	you_m.add_theme_constant_override("margin_bottom", 6)
+	_you_bubble.add_child(you_m)
+	_you_label = Label.new()
+	_you_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_you_label.theme_type_variation = "AccentLabel"
+	you_m.add_child(_you_label)
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_size_override("font_size", 16)
@@ -1865,7 +1972,7 @@ func _sync_softphone() -> void:
 		_softphone_row.visible = ringing
 	if _caller_panel == null:
 		return
-	_caller_panel.custom_minimum_size = Vector2(300, 188) if ringing else Vector2(230, 150)
+	_fit_caller_card()
 	if not ringing:
 		_caller_panel.remove_theme_stylebox_override("panel")
 		return
@@ -1929,6 +2036,7 @@ func _start_ring() -> void:
 	_ring_tween.tween_property(_phone, "rotation", deg_to_rad(8), 0.07)
 	_ring_tween.tween_property(_phone, "rotation", deg_to_rad(-8), 0.07)
 	_ring_tween.tween_property(_phone, "rotation", 0.0, 0.05)
+	_set_answer_buzz(true)
 
 
 func _stop_ring() -> void:
@@ -1937,6 +2045,7 @@ func _stop_ring() -> void:
 	_ring_tween = null
 	if _phone:
 		_phone.rotation = 0.0
+	_set_answer_buzz(false)
 
 
 func _play_stamp(text: String, incident: bool) -> void:
@@ -2055,10 +2164,29 @@ func _push_strip() -> void:
 	SecondDisplay.push_strip(caller, phase, ratio, phase == "ring", GameState.stress)
 
 
+func debug_show_you(text: String) -> void:
+	_show_you(text)
+	var cleaned := text.strip_edges()
+	if cleaned != "":
+		_note("You said: %s" % _clip(cleaned, 80), "you")
+
+
+func debug_notes_text() -> String:
+	var bits := PackedStringArray()
+	if _notes_box == null:
+		return ""
+	for child in _notes_box.get_children():
+		if child is Label:
+			bits.append((child as Label).text)
+	return "\n".join(bits)
+
+
 func _on_transcript(text: String) -> void:
 	var cleaned := text.strip_edges()
 	if cleaned == "":
 		return
+	_show_you(cleaned)
+	_note("You said: %s" % _clip(cleaned, 80), "you")
 	if phase == "intro" and _greet_edit:
 		_greet_edit.text = cleaned
 		_submit_greeting()
@@ -2072,6 +2200,193 @@ func _on_transcript(text: String) -> void:
 			_name_edit.text = cleaned
 	elif phase == "kb" and _search_edit:
 		_search_edit.text = cleaned
+
+
+func _on_partial(text: String) -> void:
+	if text.strip_edges() == "":
+		return
+	_show_you(text)
+
+
+func _on_recording(on: bool) -> void:
+	if on and not _stt_hinted:
+		_show_you("…")
+
+
+func _on_mic_unavailable() -> void:
+	if _stt_hinted:
+		return
+	_stt_hinted = true
+	if _you_label == null or _you_bubble == null:
+		return
+	_you_label.text = "mic transcription unavailable"
+	_you_bubble.visible = true
+
+
+func _show_you(text: String) -> void:
+	if _you_label == null or _you_bubble == null:
+		return
+	var body := text.strip_edges()
+	if body == "":
+		body = "…"
+	_you_label.text = "You: %s" % body
+	_you_bubble.visible = true
+
+
+func _note(text: String, tone: String = "note") -> void:
+	if _notes_box == null:
+		return
+	var key := "%s|%s" % [tone, text]
+	if _note_keys.has(key):
+		return
+	_note_keys[key] = true
+	var lab := Label.new()
+	lab.text = "· %s  %s" % [_clock(_elapsed), text]
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.add_theme_font_size_override("font_size", 12)
+	lab.size_flags_horizontal = SIZE_EXPAND_FILL
+	if tone == "flag":
+		lab.theme_type_variation = "WarnLabel"
+	elif tone == "you":
+		lab.theme_type_variation = "AccentLabel"
+	else:
+		lab.theme_type_variation = "MutedLabel"
+	_notes_box.add_child(lab)
+	if _notes_caption:
+		_notes_caption.visible = true
+	if _notes_panel:
+		_notes_panel.visible = true
+	_fit_caller_card()
+	call_deferred("_scroll_notes")
+
+
+func _clear_notes() -> void:
+	_note_keys.clear()
+	_wipe(_notes_box)
+	if _notes_caption:
+		_notes_caption.visible = false
+	if _notes_panel:
+		_notes_panel.visible = false
+	_fit_caller_card()
+
+
+func _scroll_notes() -> void:
+	if _notes_scroll == null:
+		return
+	var bar := _notes_scroll.get_v_scroll_bar()
+	if bar:
+		_notes_scroll.scroll_vertical = int(bar.max_value)
+
+
+func _fit_caller_card() -> void:
+	if _caller_panel == null:
+		return
+	var ringing := phase == "ring"
+	var noted := _notes_panel != null and _notes_panel.visible
+	var width := 320.0 if (ringing or noted) else 230.0
+	var height := 188.0 if ringing else 150.0
+	if noted and not ringing:
+		height = 0.0
+	_caller_panel.custom_minimum_size = Vector2(width, height)
+
+
+func _fact_line(question: Dictionary) -> String:
+	var answer := str(question.get("answer", "")).strip_edges()
+	var lower := answer.to_lower()
+	var qid := str(question.get("id", ""))
+	if qid == "vpn" or lower.find("vpn") >= 0:
+		if lower.begins_with("no") or lower.find("not on") >= 0 or lower.find("no vpn") >= 0 or lower.find("doesn't matter") >= 0 or lower.find("does not matter") >= 0:
+			return "VPN: no"
+		if lower.find("yes") >= 0 or lower.find(" on vpn") >= 0 or lower.find("connected") >= 0:
+			return "VPN: yes"
+		if qid == "vpn":
+			return "VPN: %s" % _clip(answer, 48)
+	if qid == "restart" or lower.find("restart") >= 0 or lower.find("rebooted") >= 0:
+		if lower.find("already") >= 0 or lower.find("did restart") >= 0 or lower.find("i restarted") >= 0 or lower.find("yes") >= 0:
+			return "Already restarted: yes"
+		return "Already restarted: no"
+	if qid == "error" or lower.find("error") >= 0:
+		return "Error: %s" % _clip(answer, 72)
+	return _clip(answer, 72)
+
+
+func _sounds_like() -> String:
+	var cat := str(_call.get("category", "this ticket")).replace("_", " ")
+	if cat == "lockout":
+		return "account lockout"
+	return cat
+
+
+func _fix_label(fix_id: String) -> String:
+	if fix_id == "escalate_security":
+		return "Escalate to security"
+	for pair in CallLoop.FIXES:
+		if str(pair[0]) == fix_id:
+			return str(pair[1])
+	return fix_id.replace("_", " ")
+
+
+func _clip(text: String, limit: int) -> String:
+	var one := text.replace("\n", " ").strip_edges()
+	if one.length() <= limit:
+		return one
+	return one.substr(0, limit - 1) + "…"
+
+
+func _set_answer_buzz(on: bool) -> void:
+	_answer_buzz = on
+	_answer_buzz_t = 0.0
+	if _answer_btn == null:
+		return
+	if on:
+		_answer_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_answer_btn.offset_left = 0
+		_answer_btn.offset_top = 0
+		_answer_btn.offset_right = 0
+		_answer_btn.offset_bottom = 0
+		return
+	_answer_btn.rotation = 0.0
+	_answer_btn.position = Vector2.ZERO
+	_answer_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func debug_pose_answer() -> void:
+	_answer_buzz = false
+	_apply_answer_pose(-1.0)
+
+
+func _buzz_answer(delta: float) -> void:
+	if not _answer_buzz or _answer_btn == null or _answer_wrap == null:
+		return
+	_answer_buzz_t += delta
+	var cycle := fmod(_answer_buzz_t, 0.64)
+	var swing := 0.0
+	if cycle < 0.2:
+		var step := int(cycle / 0.04)
+		swing = 1.0 if step % 2 == 0 else -1.0
+	_apply_answer_pose(swing)
+
+
+func _apply_answer_pose(swing: float) -> void:
+	if _answer_btn == null or _answer_wrap == null:
+		return
+	var bounds := _answer_wrap.size
+	if bounds.x < 8.0:
+		bounds = _answer_wrap.custom_minimum_size
+	var pad := Vector2(4, 4)
+	var btn_size := bounds - pad * 2.0
+	if btn_size.x < 40.0:
+		btn_size = bounds
+		pad = Vector2.ZERO
+	var angle := 0.0
+	var jitter := Vector2.ZERO
+	if swing != 0.0:
+		angle = deg_to_rad(8.0 * swing)
+		jitter = Vector2(3.0 * swing, -1.0 * swing)
+	_answer_btn.size = btn_size
+	_answer_btn.pivot_offset = btn_size * 0.5
+	_answer_btn.rotation = angle
+	_answer_btn.position = pad + jitter
 
 
 func _wipe(node: Node) -> void:

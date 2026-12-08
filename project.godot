@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.3", "Forward Plus")
 config/icon="res://icon.svg"
 
 [audio]
+buses/default_bus_layout="res://default_bus_layout.tres"
 driver/enable_input=true
 general/text_to_speech=true
 

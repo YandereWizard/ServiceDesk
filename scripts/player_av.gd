@@ -6,6 +6,8 @@ class_name PlayerAV
 signal camera_status_changed(active: bool, message: String)
 signal mic_status_changed(active: bool, message: String)
 signal mic_transcript_ready(text: String)  # stub / future STT
+signal partial_heard(text: String)
+signal mic_unavailable
 signal recording_changed(is_recording: bool)
 
 const MIC_BUS := "Record"
@@ -25,10 +27,40 @@ var _record_effect: AudioEffectRecord
 var _mic_player: AudioStreamPlayer
 var _recorded_buffer: AudioStreamWAV
 var _expected_name: String = ""
+var _live: RefCounted
+var _sent_pcm: int = 0
+var _capture_wait: float = 0.0
+var _capture_dead: bool = false
 
 
 func _ready() -> void:
+	_live = preload("res://scripts/live_stt.gd").new()
 	_ensure_record_bus()
+
+
+func _process(delta: float) -> void:
+	if not _recording or _live == null or not _live.active or _capture_dead:
+		return
+	_capture_wait += delta
+	if _capture_wait < 0.2 or _record_effect == null:
+		return
+	_live.pump(delta)
+	if _live.unavailable:
+		mic_unavailable.emit()
+		_capture_dead = true
+		return
+	var wav: AudioStreamWAV = _record_effect.get_recording()
+	if wav == null:
+		_capture_dead = true
+		return
+	var mono := _mono_pcm(wav)
+	if mono.size() > _sent_pcm:
+		var chunk := mono.slice(_sent_pcm)
+		if _live.send_pcm(chunk, int(wav.mix_rate)):
+			_sent_pcm = mono.size()
+	var partial := str(_live.take_partial())
+	if partial != "":
+		partial_heard.emit(partial)
 
 
 func set_preview_target(rect: TextureRect) -> void:
@@ -166,11 +198,20 @@ func start_push_to_talk() -> void:
 	mic_opt_in = true
 	_recording = true
 	_recorded_buffer = null
+	_sent_pcm = 0
+	_capture_wait = 0.0
+	_capture_dead = false
 	if not _mic_player.playing:
 		_mic_player.play()
 	_record_effect.set_recording_active(true)
 	recording_changed.emit(true)
 	mic_status_changed.emit(true, "Recording… release to submit")
+	var live_ok := false
+	if _live != null:
+		live_ok = bool(_live.call("begin"))
+	if not live_ok:
+		mic_unavailable.emit()
+		_capture_dead = true
 
 
 func stop_push_to_talk() -> void:
@@ -186,12 +227,23 @@ func stop_push_to_talk() -> void:
 			_recorded_buffer = _record_effect.get_recording()
 	if _mic_player and _mic_player.playing:
 		_mic_player.stop()
+	var heard := ""
+	if _live != null and _live.active:
+		heard = str(_live.finish())
 	recording_changed.emit(false)
+	if heard != "":
+		mic_status_changed.emit(true, "Heard: %s" % heard)
+		mic_transcript_ready.emit(heard)
+		return
 	_finish_name_from_recording()
 
 
 func is_recording() -> bool:
 	return _recording
+
+
+func live_is_down() -> bool:
+	return _live == null or bool(_live.get("unavailable")) or not bool(_live.get("active"))
 
 
 func _ensure_input_enabled() -> void:
@@ -231,4 +283,19 @@ func _finish_name_from_recording() -> void:
 
 func shutdown() -> void:
 	stop_push_to_talk()
+	if _live:
+		_live.shutdown()
 	_stop_camera()
+
+
+func _mono_pcm(wav: AudioStreamWAV) -> PackedByteArray:
+	var data := wav.data
+	if not wav.stereo:
+		return data
+	var frames := int(data.size() / 4)
+	var out := PackedByteArray()
+	out.resize(frames * 2)
+	for i in frames:
+		out[i * 2] = data[i * 4]
+		out[i * 2 + 1] = data[i * 4 + 1]
+	return out

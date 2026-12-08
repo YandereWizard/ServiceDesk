@@ -44,7 +44,9 @@ func _shoot() -> void:
 	add_child(desk)
 	await _frames(2)
 	desk.start_morning(shift)
-	await _frames(3)
+	await get_tree().process_frame
+	desk.debug_pose_answer()
+	await RenderingServer.frame_post_draw
 	await _grab("ringing")
 	var call := desk.current_call()
 	desk.debug_answer()
@@ -52,9 +54,16 @@ func _shoot() -> void:
 	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
 	await _frames(2)
 	await _grab("greeting-toast")
-	desk.debug_name(str(call.get("caller_name", "")))
-	desk.debug_detail("match")
+	desk.debug_show_you("Thank you for contacting the service desk, how can I help?")
 	await _frames(2)
+	await _grab("live-transcript")
+	desk.debug_name(str(call.get("caller_name", "")))
+	desk.debug_ask_relevant()
+	await _frames(2)
+	if desk._notes_scroll:
+		desk._notes_scroll.scroll_vertical = 9999
+	await _frames(1)
+	await _grab("notes")
 	await _grab("simple-call")
 
 	var complex: Dictionary = CallLoop.find_call("cx_outlook_search").duplicate(true)
@@ -69,11 +78,26 @@ func _shoot() -> void:
 	desk.debug_answer()
 	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
 	desk.debug_name(str(complex.get("caller_name", "")))
-	desk.debug_detail("match")
 	desk.debug_ask_relevant()
 	desk.debug_search_best()
 	await _frames(2)
 	await _grab("kb-search")
+	var missed: Dictionary = CallLoop.find_call("lock_priya").duplicate(true)
+	missed["patience"] = 200
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [missed],
+	})
+	desk.debug_answer()
+	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
+	desk.debug_name("Nope")
+	desk.debug_name("Nope")
+	desk.debug_name("Nope")
+	await _frames(2)
+	await _grab("lookup")
 	desk.queue_free()
 	await _frames(2)
 

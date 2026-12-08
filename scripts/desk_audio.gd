@@ -17,7 +17,16 @@ func _ready() -> void:
 
 
 func play_ring() -> void:
+	if _ring == null:
+		return
+	UserSettings.ensure_buses()
+	_ring.bus = "Ring"
+	_ring.volume_db = 0.0
 	_start(_ring, "res://audio/sfx/ring.wav")
+
+
+func ring_player() -> AudioStreamPlayer:
+	return _ring
 
 
 func stop_ring() -> void:

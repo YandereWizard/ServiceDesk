@@ -67,12 +67,24 @@ func load_from_disk() -> void:
 		second_window_enabled = true
 	elif monitor_mode == "single":
 		second_window_enabled = false
-	master_volume = float(cfg.get_value(AUDIO, "master", 1.0))
-	ring_volume = float(cfg.get_value(AUDIO, "ring", 0.8))
-	music_volume = float(cfg.get_value(AUDIO, "music", 0.55))
-	voice_volume = float(cfg.get_value(AUDIO, "voice", 1.0))
-	sfx_volume = float(cfg.get_value(AUDIO, "sfx", 0.9))
-	minigame_volume = float(cfg.get_value(AUDIO, "minigames", 0.8))
+	var master_raw: Variant = cfg.get_value(AUDIO, "master", 1.0)
+	var ring_raw: Variant = cfg.get_value(AUDIO, "ring", 0.8)
+	var music_raw: Variant = cfg.get_value(AUDIO, "music", 0.55)
+	var voice_raw: Variant = cfg.get_value(AUDIO, "voice", 1.0)
+	var sfx_raw: Variant = cfg.get_value(AUDIO, "sfx", 0.9)
+	var minigame_raw: Variant = cfg.get_value(AUDIO, "minigames", 0.8)
+	master_volume = _stored_volume(master_raw, 1.0)
+	ring_volume = _stored_volume(ring_raw, 0.8)
+	music_volume = _stored_volume(music_raw, 0.55)
+	voice_volume = _stored_volume(voice_raw, 1.0)
+	sfx_volume = _stored_volume(sfx_raw, 0.9)
+	minigame_volume = _stored_volume(minigame_raw, 0.8)
+	var repaired := _volume_was_repaired(master_raw, master_volume)
+	repaired = repaired or _volume_was_repaired(ring_raw, ring_volume)
+	repaired = repaired or _volume_was_repaired(music_raw, music_volume)
+	repaired = repaired or _volume_was_repaired(voice_raw, voice_volume)
+	repaired = repaired or _volume_was_repaired(sfx_raw, sfx_volume)
+	repaired = repaired or _volume_was_repaired(minigame_raw, minigame_volume)
 	input_device = str(cfg.get_value(AUDIO, "input_device", ""))
 	ptt_keycode = int(cfg.get_value(INPUT, "ptt_keycode", KEY_V))
 	ptt_space = bool(cfg.get_value(INPUT, "ptt_space", true))
@@ -87,6 +99,8 @@ func load_from_disk() -> void:
 	layout_right = str(cfg.get_value(LAYOUT, "right", "stress,queue"))
 	_clamp_screen_index()
 	_clamp_volumes()
+	if repaired:
+		save_to_disk()
 
 
 func save_to_disk() -> void:
@@ -386,6 +400,22 @@ func _clamp_screen_index() -> void:
 		second_screen_index = 0
 		return
 	second_screen_index = clampi(second_screen_index, 0, count - 1)
+
+
+## Linear 0–1. A saved -80 (or any decibel leftover) is silence, so it becomes the fallback.
+func _stored_volume(raw: Variant, fallback: float) -> float:
+	var value := float(raw)
+	if is_nan(value) or is_inf(value) or value < 0.0:
+		if value <= -40.0 or is_nan(value) or is_inf(value):
+			return fallback
+		return clampf(db_to_linear(value), 0.05, 1.0)
+	if value > 1.0:
+		return fallback
+	return value
+
+
+func _volume_was_repaired(raw: Variant, cleaned: float) -> bool:
+	return absf(float(raw) - cleaned) > 0.001
 
 
 func _clamp_volumes() -> void:

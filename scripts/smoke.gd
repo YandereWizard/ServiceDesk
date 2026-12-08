@@ -947,6 +947,21 @@ func _test_ptt_and_name_repeat() -> int:
 	desk.fast_timers = true
 	add_child(desk)
 	await get_tree().process_frame
+	if UserSettings._stored_volume(-80.0, 0.8) != 0.8:
+		push_error("a saved -80 dB volume must load as the audible default")
+		_drop(desk)
+		return 1
+	if UserSettings._stored_volume(0.0, 0.8) != 0.0:
+		push_error("an explicit zero volume should stay muted")
+		_drop(desk)
+		return 1
+	var layout := str(ProjectSettings.get_setting("audio/buses/default_bus_layout", ""))
+	if layout.find("default_bus_layout.tres") < 0:
+		push_error("default_bus_layout.tres is not set in project settings")
+		_drop(desk)
+		return 1
+	UserSettings.ring_volume = 0.8
+	UserSettings.apply_audio()
 	desk.start_morning({
 		"label": "Monday",
 		"base_pay": 186,
@@ -954,7 +969,33 @@ func _test_ptt_and_name_repeat() -> int:
 		"start_stress": 16,
 		"calls": [call],
 	})
+	var ring := desk._beds.ring_player() if desk._beds else null
+	if ring == null or not ring.is_inside_tree() or not ring.playing or ring.stream == null:
+		push_error("ring player should be playing while the call is incoming")
+		_drop(desk)
+		return 1
+	if ring.stream is AudioStreamWAV and (ring.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		push_error("ring stream does not loop")
+		_drop(desk)
+		return 1
+	if ring.bus != "Ring" and ring.bus != "SFX":
+		push_error("ring player bus is %s" % ring.bus)
+		_drop(desk)
+		return 1
+	var ring_bus := AudioServer.get_bus_index(ring.bus)
+	if ring_bus < 0 or AudioServer.is_bus_mute(ring_bus) or AudioServer.get_bus_volume_db(ring_bus) <= -40.0:
+		push_error("ring bus is muted")
+		_drop(desk)
+		return 1
+	if not desk._answer_buzz or desk._answer_btn == null:
+		push_error("answer button should shake while the line is ringing")
+		_drop(desk)
+		return 1
 	desk.debug_answer()
+	if ring.playing or desk._answer_buzz:
+		push_error("answer should stop the ring and the button shake")
+		_drop(desk)
+		return 1
 	await get_tree().process_frame
 	if desk._greet_edit == null:
 		push_error("greeting field missing after answer")
@@ -970,8 +1011,13 @@ func _test_ptt_and_name_repeat() -> int:
 	Input.parse_input_event(_ptt_event(true, true))
 	Input.parse_input_event(_ptt_event(true, true))
 	Input.parse_input_event(_ptt_event(false, false))
+	Input.flush_buffered_events()
 	if desk._greet_edit.text != "":
 		push_error("holding push-to-talk typed into the greeting box: %s" % desk._greet_edit.text)
+		_drop(desk)
+		return 1
+	if desk._you_label == null or desk._you_label.text != "mic transcription unavailable":
+		push_error("a missing speech model should say mic transcription unavailable")
 		_drop(desk)
 		return 1
 	if desk._av != null and desk._av.is_recording():
@@ -986,6 +1032,7 @@ func _test_ptt_and_name_repeat() -> int:
 	Input.parse_input_event(_ptt_event(true, false))
 	Input.parse_input_event(_ptt_event(true, true))
 	Input.parse_input_event(_ptt_event(false, false))
+	Input.flush_buffered_events()
 	if desk._name_edit.text != "":
 		push_error("holding push-to-talk typed into the name box: %s" % desk._name_edit.text)
 		_drop(desk)
@@ -1030,9 +1077,57 @@ func _test_ptt_and_name_repeat() -> int:
 		push_error("the second repeat should spell the name")
 		_drop(desk)
 		return 1
+	desk.debug_show_you("Thank you for contacting the service desk")
+	if desk._you_label == null or desk._you_label.text.find("You:") < 0:
+		push_error("live transcript should show a You caption")
+		_drop(desk)
+		return 1
 	desk.debug_name("Priya Raman")
-	if phase_of(desk) != "detail":
-		push_error("the real name should still open the directory, phase %s" % phase_of(desk))
+	if phase_of(desk) != "ask":
+		push_error("the real name should pull the account, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	if desk.debug_notes_text().find("Name verified") < 0 or desk.debug_notes_text().find("You said:") < 0:
+		push_error("notes should keep the name and what you said")
+		_drop(desk)
+		return 1
+	var strikes: Dictionary = CallLoop.find_call("lock_priya").duplicate(true)
+	strikes["patience"] = 200
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [strikes],
+	})
+	desk.debug_answer()
+	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
+	var stress_lookup := GameState.stress
+	desk.debug_name("Nope")
+	desk.debug_name("Nope")
+	if phase_of(desk) != "verify":
+		push_error("two wrong names should stay on the name field, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_name("Nope")
+	if phase_of(desk) != "ask":
+		push_error("the third miss should look the account up, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	if desk._name_ok:
+		push_error("a lookup after three misses is not a verified name")
+		_drop(desk)
+		return 1
+	if GameState.stress < stress_lookup + 17.0:
+		push_error("looking them up should add a noticeable stress hit")
+		_drop(desk)
+		return 1
+	if desk._toast_label == null or desk._toast_label.text != "Looked them up for you (+stress)":
+		push_error("lookup toast mismatch")
+		_drop(desk)
+		return 1
+	if desk._caller_name == null or desk._caller_name.text != "Priya Raman":
+		push_error("the lookup should reveal the caller")
 		_drop(desk)
 		return 1
 	var se: Dictionary = CallLoop.find_call("se_rivera").duplicate(true)
@@ -1049,9 +1144,16 @@ func _test_ptt_and_name_repeat() -> int:
 	desk.debug_name("Someone Else")
 	desk.debug_ask_name_again()
 	desk.debug_name("Alex Rivera")
-	desk.debug_detail("match")
+	if phase_of(desk) != "ask":
+		push_error("the social engineer name should pull the account, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
 	if not desk._bad_verify:
 		push_error("repeating the name must not clear a social-engineer mismatch")
+		_drop(desk)
+		return 1
+	if desk.debug_notes_text().find("Caller ID doesn't match") < 0:
+		push_error("notes should flag the caller ID mismatch")
 		_drop(desk)
 		return 1
 	if desk._voice:
@@ -1157,7 +1259,6 @@ func _test_loop_day() -> int:
 	desk.debug_answer()
 	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
 	desk.debug_name(str(prepared.get("caller_name", "")))
-	desk.debug_detail("match")
 	desk.debug_ask_relevant()
 	if phase_of(desk) != "kb":
 		push_error("complex call skipped the knowledge base, phase %s" % phase_of(desk))
@@ -1179,7 +1280,6 @@ func _test_loop_day() -> int:
 	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
 	desk.debug_name("Alex Rivera")
 	var stress_before := GameState.stress
-	desk.debug_detail("match")
 	desk.debug_ask_relevant()
 	desk._apply_fix("unlock_account")
 	if phase_of(desk) != "closing":
