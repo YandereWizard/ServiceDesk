@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "printer_sam",
+  "call_type": "printer",
+  "title": "Stuck Queue",
+  "ticket_id": "NW-11014",
+  "caller_name": "Sam Okonkwo",
+  "caller_id": "sam_okonkwo",
+  "department": "Finance",
+  "subject": "Finance printer ready, queue frozen",
+  "difficulty": "easy",
+  "target_seconds": 90,
+  "personality": "calm",
+  "mood": "patient",
+  "voice": "AI",
+  "voice_dir": "calm/printer",
+  "stress_passive": 0.035,
+  "overtime_stress": 0.28,
+  "sop": {
+    "kb_id": "NW-KB-PRN-02",
+    "title": "Printer queue FIN-2F",
+    "lines": [
+      "The panel saying Ready does not mean the queue is healthy.",
+      "Root cause to pick: a stuck job at the head of the queue, not dead hardware.",
+      "Then, in order:",
+      "1. Confirm the queue name on the ticket (FIN-2F).",
+      "2. Cancel the stuck job. Do not power-cycle the floor first.",
+      "3. Print a one-page test while the caller watches."
+    ],
+    "warn": "A facilities replace request is the wrong close. Escalating also skips the fix."
+  },
+  "grade_roast": {
+    "S": "Lead: Clean ticket. The caller sounded like a person at the end. Rare.",
+    "A": "Lead: Solid close. QA would sign this without a meeting.",
+    "B": "Lead: It got fixed. The path there was a little scenic.",
+    "C": "Lead: Closed, with notes. Several notes.",
+    "D": "Lead: We survived. The runbook did not."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hello. The finance printer has been sitting on one job since yesterday. The panel says ready, and nothing comes out.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "Caller name is on the ticket. Type it exactly. Spelling counts.",
+    "wrong_reply": "I don't think so. The ticket should have my name on the requestor line.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Yes, that's me. Appreciate you checking.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 8
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Good morning to you too. Ready when you are.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "That's a chilly way to start. I'll assume the coffee hasn't landed yet.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "The panel says ready, but nothing prints. The KB blames a stuck job, not a dead printer. What do you tell them?",
+    "choices": [
+      {
+        "id": "queue",
+        "text": "A stuck job is blocking the queue. The hardware is fine.",
+        "correct": true,
+        "reply": "A stuck job at the head of the queue. I can see it blinking, so that tracks.",
+        "line_id": "diagnose_queue",
+        "stress": 0
+      },
+      {
+        "id": "hardware",
+        "text": "The printer is dead. Put in a facilities replace request and end the call.",
+        "correct": false,
+        "reply": "The printer is on, and the next tray over works. I don't think the unit is dead.",
+        "line_id": "diagnose_hardware",
+        "stress": 8
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "KB order matters. Don't power-cycle the floor to look busy.",
+    "steps": [
+      {
+        "id": "queue_name",
+        "text": "Confirm the queue name printed on the ticket."
+      },
+      {
+        "id": "cancel",
+        "text": "Cancel the stuck job at the head of the queue."
+      },
+      {
+        "id": "test",
+        "text": "Print a one-page test while the caller watches."
+      }
+    ],
+    "wrong_order_stress": 6,
+    "success_reply": "Test page is in my hand. Queue is moving. Thank you.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to Tier 2",
+    "correct": false,
+    "reply": "If tier two has to walk down, all right. I'll leave the job as it is.",
+    "line_id": "escalate",
+    "stress": 6
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thanks. I'll tell the floor not to jam it with five copies of the same PDF.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Sounds good. I'll reprint the one-pager and get out of your queue.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "Understood. I'll let you go.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Still here. No rush, but the queue is not getting shorter.",
+    "patience": 26,
+    "drain": 0.7,
+    "snap_stress": 8
+  }
+}

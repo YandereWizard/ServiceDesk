@@ -1,16 +1,29 @@
 extends Control
-## Boot root: Shift Start → Desk HUD for Demo Day 1.
+## Boot root: Clock In → Monday desk queue → end-of-day or death.
+
+
+const _CallData = preload("res://scripts/call_data.gd")
+const _DeskHud = preload("res://scripts/desk_hud.gd")
+const _DaySummary = preload("res://scripts/day_summary.gd")
+const _DeathScreen = preload("res://scripts/death_screen.gd")
+
+var _shift: Dictionary = {}
+var _queue: Array = []
+var _index: int = 0
+var _desk = null
+var _mode: String = "title"
 
 
 func _ready() -> void:
-	# Root Control must fill the viewport; tscn anchors help, reinforce in code
-	# so a bad import / older editor never leaves size (0,0) → blank window.
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	GameState.shift_failed.connect(_on_shift_failed)
 	_show_shift_start()
 
 
 func _show_shift_start() -> void:
+	_mode = "title"
+	_desk = null
 	_clear_children()
 	await get_tree().process_frame
 	var scene: PackedScene = load("res://scenes/shift_start.tscn")
@@ -27,36 +40,98 @@ func _show_shift_start() -> void:
 
 
 func _on_shift_started() -> void:
-	# Defer: ShiftStart is mid-signal; don't free the emitter this frame.
-	call_deferred("_boot_desk")
+	call_deferred("_boot_day")
 
 
-func _boot_desk() -> void:
+func _boot_day() -> void:
+	_mode = "desk"
+	_desk = null
+	if _shift.is_empty():
+		_shift = _CallData.read_json("res://data/shift_monday.json")
+		_queue = _shift.get("calls", [])
+	if _queue.is_empty():
+		_show_boot_error("Monday shift has no calls.")
+		return
+	_index = 0
 	_clear_children()
-	# Wait one frame so queue_free'd ShiftStart is gone (avoids empty dual-child frame).
 	await get_tree().process_frame
-	GameState.reset_shift()
+	if _mode != "desk":
+		return
+	GameState.begin_day(_shift)
+	_mount_desk()
+
+
+func _mount_desk() -> void:
 	var scene: PackedScene = load("res://scenes/desk_hud.tscn")
 	if scene == null:
 		_show_boot_error("Could not load desk_hud.tscn")
 		return
-	var desk: Control = scene.instantiate()
-	# Parse failures leave a bare Control with no methods → empty dark window.
-	if desk.get_script() == null or not desk.has_method("start_call"):
+	var inst: Node = scene.instantiate()
+	var desk = inst
+	if desk == null or desk.get_script() != _DeskHud:
+		if inst != null:
+			inst.queue_free()
 		_show_boot_error(
 			"desk_hud.gd failed to parse.\nUse Godot 4.3+ (or 4.1+ with this build).\nSee Output for the parse error."
 		)
 		return
 	desk.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	desk.call_finished.connect(_on_call_finished)
-	desk.restart_requested.connect(_show_shift_start)
+	_desk = desk
 	add_child(desk)
-	desk.start_call("res://data/calls/password_purge.json")
+	_push_call()
+
+
+func _push_call() -> void:
+	if _mode != "desk" or _desk == null or not is_instance_valid(_desk):
+		return
+	if _index < 0 or _index >= _queue.size():
+		return
+	var last: bool = _index >= _queue.size() - 1
+	_desk.set_queue_info(_index + 1, _queue.size(), last)
+	_desk.start_call(str(_queue[_index]))
 
 
 func _on_call_finished(_grade: Dictionary) -> void:
-	# Demo Day 1: single call. Day 2 wires the full shift queue.
-	pass
+	if _mode != "desk":
+		return
+	_index += 1
+	if _index >= _queue.size():
+		_mode = "summary"
+		call_deferred("_boot_summary")
+	else:
+		call_deferred("_push_call")
+
+
+func _on_shift_failed() -> void:
+	if _mode != "desk":
+		return
+	_mode = "death"
+	call_deferred("_boot_death")
+
+
+func _boot_summary() -> void:
+	var payload: Dictionary = GameState.bank_day()
+	_desk = null
+	_clear_children()
+	await get_tree().process_frame
+	var screen = _DaySummary.new()
+	screen.clocked_out.connect(func() -> void: call_deferred("_show_shift_start"))
+	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(screen)
+	screen.setup(payload)
+
+
+func _boot_death() -> void:
+	var snap: Dictionary = GameState.death_snapshot()
+	_desk = null
+	_clear_children()
+	await get_tree().process_frame
+	var screen = _DeathScreen.new()
+	screen.restart_morning.connect(func() -> void: call_deferred("_boot_day"))
+	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(screen)
+	screen.setup(snap)
 
 
 func _clear_children() -> void:

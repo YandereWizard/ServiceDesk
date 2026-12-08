@@ -128,7 +128,7 @@ func _build() -> void:
 	v.add_child(_screen_hint)
 
 	var footer := Label.new()
-	footer.text = "Esc closes Settings. Closing the second window turns this toggle off."
+	footer.text = "Esc closes Settings. Closing the second window turns this toggle off. If the window is on, Hold puts the stress sorter on that screen."
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_theme_font_size_override("font_size", 11)
 	footer.add_theme_color_override("font_color", Color(MUTED.r, MUTED.g, MUTED.b, 0.85))
