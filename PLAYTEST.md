@@ -1,10 +1,20 @@
-# Playtest notes — Monday and Tuesday
+# Playtest notes — compact desk
 
 ## What to click
 
 1. Open the project in **Godot 4.3** (4.1–4.7 scripts) → **F5**. The first open imports audio and registers scripts.
-2. **Clock In — Start Shift**. Title shows the bank and the $3,000,000 goal.
-3. Top-right **Incoming Call**, pulsing amber.
+2. **New Game** on the HelpNow menu. Monday is six short calls. The phone rings: click it or press Enter.
+3. Type the name, confirm the directory line, ask the useful questions, pick the best fix, stamp a resolution code.
+4. Esc pauses. Save writes a JSON slot. Clock-out writes the autosave.
+5. Settings (menu or pause) has theme, one window or two screens, master / music / SFX / caller voices / minigames, the mic list, a level meter, and the push-to-talk key.
+
+The classic Monday and Tuesday click-path is below. That desk is still in the project. F5 does not open it.
+
+## Classic desk (not the boot path)
+
+The old title was **Clock In — Start Shift**. It showed the bank and the $3,000,000 goal.
+
+1. Top-right **Incoming Call**, pulsing amber.
    - **Accept** → the caller's opener plays (`ring_intro`) and you type a greeting.
    - **Decline** → stress. Decline twice and the queue forces pickup.
 4. **Greet** — type something like `Hi, how can I help?` A hello without an offer to help is a lower greeting score. Rudeness is worse.

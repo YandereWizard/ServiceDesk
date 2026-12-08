@@ -116,7 +116,13 @@ One complete IT help desk workday, about 12 minutes. All player input is typed. 
 
 ### What main ships now
 
-The current slice is `0.7.0-helpnow` (Monday, Tuesday, three second-monitor games, and the HelpNow desk). Later milestones below are still ahead of it where this table says so.
+F5 opens `0.8.0-loop`: a HelpNow main menu, three save slots plus an end-of-day autosave, and a compact desk. The classic HelpNow workspace (the table below) is still in the project and still covered by the headless smoke test. It is not the boot path.
+
+The compact desk shows the caller card, the open ticket and its steps, the stress bar, the pay counter, and a daily-goals dropdown. A phone icon rings and shakes while a call is waiting. The badge on it is the queue. Metrics move to the end-of-day card: handle time, first-call resolution, customer rating, pay, and the combo streak.
+
+A call is four steps. Verify: type the name, then confirm department or employee ID against `data/loop/directory.json`. About one call in fifteen is a social engineer whose detail does not match. Changing that account anyway is a stress hit, a pay penalty, and an incident line on the report. Refusing it, or sending it to security, pays a bonus. Ask: two or three questions from the call's list. Fix: one best action, one partial action that pays less and comes back as a callback the next morning, and wrong actions that add stress. Escalating is always allowed, pays less, and misses first-call resolution. A simple call that gets escalated is dinged harder than a complex one. Close: one resolution code, a RESOLVED stamp, and the pay counter ticks. About one call in five is complex and adds a keyword search over `data/loop/kb.json` before the toolbox. The right article is a short walkthrough. Clean closes raise a pay multiplier. A wrong fix or a failed name check breaks it. Monday is six simple calls. Later mornings add volume, shorter patience, harder personalities, and more complex calls. Content is 25 simple calls, 10 complex calls, 2 social-engineer calls, and 15 articles.
+
+The classic slice below is `0.7.0-helpnow` (Monday, Tuesday, three second-monitor games, and the full HelpNow workspace). Later milestones are still ahead of both paths where this table says so.
 
 | Area | Shipping slice | Still ahead of this slice |
 |------|----------------|---------------------------|

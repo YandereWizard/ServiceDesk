@@ -23,6 +23,8 @@ var _master: HSlider
 var _ring: HSlider
 var _music: HSlider
 var _voice: HSlider
+var _sfx: HSlider
+var _minigames: HSlider
 var _mic_option: OptionButton
 var _mic_hint: Label
 var _meter: ProgressBar
@@ -186,7 +188,7 @@ func _build() -> void:
 		theme_row.add_child(theme_btn)
 		_theme_buttons[theme_id] = theme_btn
 	var theme_note := Label.new()
-	theme_note.text = "Light, Dark, and Help Desk '98. The header button cycles them too. Saved in user://settings.cfg."
+	theme_note.text = "Light, Dark, and Help Desk '98. Saved in user://settings.cfg."
 	theme_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	theme_note.add_theme_font_size_override("font_size", 11)
 	v.add_child(theme_note)
@@ -210,12 +212,19 @@ func _build() -> void:
 	edit_btn.text = "Edit layout"
 	edit_btn.pressed.connect(_on_edit_layout)
 	v.add_child(edit_btn)
+	var layout_note := Label.new()
+	layout_note.text = "Presets save for the classic desk shell. The shift you play uses one compact layout."
+	layout_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout_note.add_theme_font_size_override("font_size", 11)
+	v.add_child(layout_note)
 
 	_add_section(v, "AUDIO")
 	_master = _add_slider(v, "Master", "_on_master")
+	_music = _add_slider(v, "Music (hold music)", "_on_music")
+	_sfx = _add_slider(v, "SFX", "_on_sfx")
+	_voice = _add_slider(v, "Caller voices", "_on_voice")
+	_minigames = _add_slider(v, "Minigames", "_on_minigames")
 	_ring = _add_slider(v, "Ring", "_on_ring")
-	_music = _add_slider(v, "Hold music", "_on_music")
-	_voice = _add_slider(v, "Caller voice", "_on_voice")
 
 	_add_section(v, "MICROPHONE")
 	var mic_lbl := Label.new()
@@ -406,6 +415,8 @@ func _refresh_from_settings() -> void:
 	_set_slider(_ring, UserSettings.ring_volume)
 	_set_slider(_music, UserSettings.music_volume)
 	_set_slider(_voice, UserSettings.voice_volume)
+	_set_slider(_sfx, UserSettings.sfx_volume)
+	_set_slider(_minigames, UserSettings.minigame_volume)
 	if _ptt_space:
 		_ptt_space.set_pressed_no_signal(UserSettings.ptt_space)
 	if _python_edit:
@@ -540,6 +551,18 @@ func _on_voice(value: float) -> void:
 	if not _ready_sliders:
 		return
 	UserSettings.set_volume("voice", value / 100.0)
+
+
+func _on_sfx(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("sfx", value / 100.0)
+
+
+func _on_minigames(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("minigames", value / 100.0)
 
 
 func _on_mic_selected(index: int) -> void:

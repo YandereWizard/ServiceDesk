@@ -5,8 +5,8 @@ config_version=5
 
 [application]
 config/name="Service Desk"
-config/description="Workplace comedy helpdesk: Monday and Tuesday on Floor 2, then the long walk to $3,000,000."
-config/version="0.7.0-helpnow"
+config/description="Workplace comedy helpdesk: verify, ask, fix, stamp. Monday on Floor 2, then the long walk to $3,000,000."
+config/version="0.8.0-loop"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
 config/icon="res://icon.svg"

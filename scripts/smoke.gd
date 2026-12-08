@@ -14,6 +14,10 @@ func _run() -> void:
 	var snap_index := GameState.day_index
 	var snap_calls := GameState.calls_taken
 	var snap_deaths := GameState.stress_deaths
+	var snap_combo := GameState.combo
+	var snap_max_combo := GameState.max_combo
+	var snap_combo_start := GameState.combo_at_day_start
+	var snap_callbacks: Array = GameState.callbacks_at_day_start.duplicate()
 	var snap_mg: Dictionary = GameState.mg_snapshot()
 	var snap_mode := UserSettings.monitor_mode
 	var snap_prompted := UserSettings.monitor_prompted
@@ -41,11 +45,18 @@ func _run() -> void:
 	errors += _test_economy()
 	errors += _test_themes()
 	errors += await _test_shell()
+	errors += _test_loop_data()
+	errors += await _test_loop_day()
 	GameState.bank = snap_bank
 	GameState.days_completed = snap_days
 	GameState.day_index = snap_index
 	GameState.calls_taken = snap_calls
 	GameState.stress_deaths = snap_deaths
+	GameState.combo = snap_combo
+	GameState.max_combo = snap_max_combo
+	GameState.combo_at_day_start = snap_combo_start
+	GameState.callbacks_at_day_start = snap_callbacks
+	GameState.pending_callbacks = snap_callbacks.duplicate()
 	GameState.save_career()
 	GameState.mg_restore(snap_mg)
 	UserSettings.monitor_mode = snap_mode
@@ -800,6 +811,228 @@ func _test_shell() -> int:
 		return _fail(desk, "name field")
 	_drop(desk)
 	return 0
+
+
+func _test_loop_data() -> int:
+	CallLoop.clear_cache()
+	var counts := CallLoop.counts()
+	if int(counts.get("simple", 0)) < 25:
+		push_error("need 25 simple calls, got %s" % str(counts.get("simple", 0)))
+		return 1
+	if int(counts.get("complex", 0)) < 10:
+		push_error("need 10 complex calls")
+		return 1
+	if int(counts.get("social", 0)) < 2:
+		push_error("need social-engineer scenarios")
+		return 1
+	if int(counts.get("kb", 0)) < 15:
+		push_error("need 15 KB articles")
+		return 1
+	UserSettings.ensure_buses()
+	if AudioServer.get_bus_index("SFX") < 0 or AudioServer.get_bus_index("Minigames") < 0:
+		push_error("SFX and Minigames buses missing")
+		return 1
+	var hits: Array = CallLoop.search_kb("outlook search index")
+	if hits.is_empty() or str((hits[0] as Dictionary).get("id", "")) != "KB-014":
+		push_error("KB search should rank the Outlook index article first")
+		return 1
+	var se: Dictionary = CallLoop.find_call("se_victor")
+	if se.is_empty() or CallLoop.detail_ok(se):
+		push_error("Victor should fail the directory check")
+		return 1
+	var lines := CallLoop.directory_lines(se)
+	var joined := " ".join(lines)
+	if joined.find("Camille Ortiz") < 0:
+		push_error("claimed executive id should belong to Camille")
+		return 1
+	var legit: Dictionary = CallLoop.find_call("lock_priya")
+	if not CallLoop.detail_ok(legit) or not GradeRules.names_match("priya raman", str(legit.get("caller_name", ""))):
+		push_error("Priya should match the directory")
+		return 1
+	var bad := CallLoop.grade_fix(se, "unlock_account", true)
+	if not bool(bad.get("incident", false)) or int(bad.get("pay", 0)) >= 0:
+		push_error("fixing a social engineer should penalize")
+		return 1
+	var good := CallLoop.grade_fix(se, "escalate_security", false)
+	if int(good.get("pay", 0)) <= 0 or str(good.get("streak", "")) != "up":
+		push_error("refusing a social engineer should pay")
+		return 1
+	var monday := CallLoop.build_shift(0, [])
+	var monday_calls: Array = monday.get("calls", [])
+	if monday_calls.size() != 6 or int(monday.get("complex_count", 1)) != 0:
+		push_error("Monday should be 6 simple calls, got %d complex %s" % [monday_calls.size(), str(monday.get("complex_count", ""))])
+		return 1
+	var later := CallLoop.build_shift(4, [])
+	if (later.get("calls", []) as Array).size() < 8 or int(later.get("complex_count", 0)) < 1:
+		push_error("later days should be busier and include a complex call")
+		return 1
+	var with_se := CallLoop.build_shift(2, [])
+	if int(with_se.get("social_count", 0)) != 1:
+		push_error("about 1 in 15 calls should be a social engineer, day 2 had %s" % str(with_se.get("social_count", 0)))
+		return 1
+	if float((later.get("calls", []) as Array)[0].get("patience", 999)) > float(monday_calls[0].get("patience", 0)):
+		pass
+	var early_patience := 0.0
+	var late_patience := 0.0
+	for item in monday_calls:
+		early_patience += float((item as Dictionary).get("patience", 0))
+	early_patience /= float(monday_calls.size())
+	var late_calls: Array = later.get("calls", [])
+	for item2 in late_calls:
+		late_patience += float((item2 as Dictionary).get("patience", 0))
+	late_patience /= float(late_calls.size())
+	if late_patience >= early_patience:
+		push_error("later days should have less patience")
+		return 1
+	if CallLoop.multiplier(1) != 1.0 or CallLoop.multiplier(2) <= 1.0 or CallLoop.multiplier(5) < 1.5:
+		push_error("combo multiplier")
+		return 1
+	var roundtrip := SaveSlots.capture({"shift_active": false})
+	if not SaveSlots.write_slot("slot_1", roundtrip):
+		push_error("slot write failed")
+		return 1
+	var loaded := SaveSlots.read_slot("slot_1")
+	if int(loaded.get("bank", -1)) != GameState.bank or str(loaded.get("settings_ref", "")) != "user://settings.cfg":
+		push_error("slot did not round-trip")
+		return 1
+	if not (loaded.get("minigames", {}) is Dictionary):
+		push_error("slot dropped minigame progress")
+		return 1
+	return 0
+
+
+func _test_loop_day() -> int:
+	var shift: Dictionary = CallLoop.build_shift(0, [])
+	GameState.combo = 0
+	GameState.max_combo = 0
+	GameState.combo_at_day_start = 0
+	GameState.callbacks_at_day_start.clear()
+	var desk := SlimDesk.new()
+	desk.fast_timers = true
+	var finished := {"done": false, "metrics": {}}
+	desk.day_finished.connect(func(metrics: Dictionary) -> void:
+		finished["done"] = true
+		finished["metrics"] = metrics
+	)
+	add_child(desk)
+	await get_tree().process_frame
+	desk.start_morning(shift)
+	var guard := 0
+	while phase_of(desk) != "done" and guard < 80:
+		guard += 1
+		var call := desk.current_call()
+		if phase_of(desk) == "ring":
+			desk.debug_answer()
+		elif phase_of(desk) == "verify":
+			desk.debug_name(str(call.get("caller_name", "")))
+		elif phase_of(desk) == "detail":
+			if bool(call.get("social_engineer", false)):
+				desk.debug_detail("refuse")
+			else:
+				desk.debug_detail("match")
+		elif phase_of(desk) == "ask":
+			desk.debug_ask_relevant()
+		elif phase_of(desk) == "kb":
+			desk.debug_search_best()
+			desk.debug_open_best_article()
+		elif phase_of(desk) == "walk":
+			desk.debug_walk()
+		elif phase_of(desk) == "fix":
+			desk.debug_fix_best()
+		elif phase_of(desk) == "close":
+			desk.debug_close()
+		elif phase_of(desk) == "break":
+			desk.debug_skip_break()
+		else:
+			push_error("sim day stuck in %s" % phase_of(desk))
+			_drop(desk)
+			return 1
+		if not GameState.shift_active and phase_of(desk) != "done":
+			push_error("sim day flatlined")
+			_drop(desk)
+			return 1
+	if not bool(finished["done"]):
+		push_error("sim day did not clock the queue, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	var metrics: Dictionary = finished["metrics"]
+	if int(metrics.get("calls_closed", 0)) < 6:
+		push_error("sim day closed too few calls")
+		_drop(desk)
+		return 1
+	if float(metrics.get("fcr", 0.0)) < 50.0:
+		push_error("sim day first-call resolution collapsed")
+		_drop(desk)
+		return 1
+	if GameState.unbanked_bonus() <= 0:
+		push_error("sim day paid nothing")
+		_drop(desk)
+		return 1
+	if GameState.combo < 2:
+		push_error("clean closes should build a streak, got %d" % GameState.combo)
+		_drop(desk)
+		return 1
+	var complex: Dictionary = CallLoop.find_call("cx_outlook_search")
+	var prepared: Dictionary = complex.duplicate(true)
+	prepared["patience"] = 200
+	desk.fast_timers = true
+	var one := {"calls": [prepared]}
+	desk.start_morning(one)
+	if phase_of(desk) != "ring":
+		push_error("complex call did not ring")
+		_drop(desk)
+		return 1
+	desk.debug_answer()
+	desk.debug_name(str(prepared.get("caller_name", "")))
+	desk.debug_detail("match")
+	desk.debug_ask_relevant()
+	if phase_of(desk) != "kb":
+		push_error("complex call skipped the knowledge base, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_search_best()
+	desk.debug_open_best_article()
+	desk.debug_walk()
+	if phase_of(desk) != "fix":
+		push_error("walkthrough should land on the toolbox, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_fix_best()
+	desk.debug_close()
+	var attack: Dictionary = CallLoop.find_call("se_rivera").duplicate(true)
+	attack["patience"] = 200
+	desk.start_morning({"label": "Monday", "base_pay": 186, "retirement_goal": 3000000, "start_stress": 16, "calls": [attack]})
+	desk.debug_answer()
+	desk.debug_name("Alex Rivera")
+	var stress_before := GameState.stress
+	desk.debug_detail("match")
+	desk.debug_ask_relevant()
+	desk._apply_fix("unlock_account")
+	if phase_of(desk) != "close":
+		push_error("social engineer fix should reach close, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	var bonus_before := GameState.unbanked_bonus()
+	desk.debug_close()
+	if GameState.unbanked_bonus() >= bonus_before:
+		push_error("compromised social engineer should cut pay")
+		_drop(desk)
+		return 1
+	if GameState.stress <= stress_before:
+		push_error("compromised social engineer should add stress")
+		_drop(desk)
+		return 1
+	if desk._voice:
+		desk._voice.stop()
+	_drop(desk)
+	await get_tree().process_frame
+	return 0
+
+
+func phase_of(desk: SlimDesk) -> String:
+	if not is_instance_valid(desk):
+		return "gone"
+	return desk.phase
 
 
 func _wait_idle(desk: DeskHud) -> bool:

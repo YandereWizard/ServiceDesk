@@ -1,0 +1,1645 @@
+extends Control
+class_name SlimDesk
+## Compact Floor 2 desk. Caller card, the open ticket, stress, pay, goals, and the phone.
+## Calls run Verify → Ask → (KB on a complex one) → Fix → Close.
+
+signal day_finished(metrics: Dictionary)
+signal quit_to_menu
+
+const _DeskTheme = preload("res://scripts/desk_theme.gd")
+const _Meter = preload("res://scripts/meter_bar.gd")
+
+var fast_timers: bool = false
+var phase: String = "boot"
+
+var _queue: Array = []
+var _index: int = 0
+var _call: Dictionary = {}
+var _name_ok: bool = false
+var _name_attempts: int = 0
+var _bad_verify: bool = false
+var _verified_action: String = ""
+var _relevant: int = 0
+var _kb_done: bool = false
+var _walk_at: int = 0
+var _fix: Dictionary = {}
+var _elapsed: float = 0.0
+var _timing: bool = false
+var _patience: float = 100.0
+var _patience_max: float = 100.0
+var _paused: bool = false
+var _on_hold: bool = false
+var _idle: float = 0.0
+var _failed: bool = false
+var _handle_sum: float = 0.0
+var _fcr_hits: int = 0
+var _fcr_total: int = 0
+var _rating_sum: int = 0
+var _rating_n: int = 0
+var _incidents: Array = []
+var _clean_calls: int = 0
+var _break_left: float = 0.0
+var _shown_pay: int = -1
+var _picks: Array = []
+
+var _voice: CallVoice
+var _av: PlayerAV
+var _beds: DeskAudio
+var _sfx: DeskSfx
+var _hold: HoldMinigame
+var _settings: CanvasLayer
+var _ring_tween: Tween
+var _pay_tween: Tween
+
+var _bg: ColorRect
+var _day: Label
+var _pay: Label
+var _combo: Label
+var _stress_meter: Control
+var _stress_label: Label
+var _monitor: Button
+var _phone: Button
+var _badge: Label
+var _caller_name: Label
+var _caller_mark: Label
+var _duration: Label
+var _patience_meter: Control
+var _ticket_id: Label
+var _subject: Label
+var _steps: HBoxContainer
+var _quote: Label
+var _actions: VBoxContainer
+var _name_edit: LineEdit
+var _search_edit: LineEdit
+var _goals: PanelContainer
+var _goals_body: VBoxContainer
+var _stamp: Label
+var _hold_layer: PanelContainer
+var _pause_layer: CanvasLayer
+var _save_row: VBoxContainer
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_voice = CallVoice.new()
+	_av = PlayerAV.new()
+	_beds = DeskAudio.new()
+	_sfx = DeskSfx.new()
+	add_child(_voice)
+	add_child(_av)
+	add_child(_beds)
+	add_child(_sfx)
+	_build()
+	_settings = preload("res://scripts/settings_panel.gd").new()
+	_settings.visible = false
+	add_child(_settings)
+	_av.set_expected_name("")
+	_av.mic_transcript_ready.connect(_on_transcript)
+	GameState.stress_changed.connect(_on_stress)
+	GameState.grades_changed.connect(_refresh_pay)
+	UserSettings.settings_changed.connect(_on_settings)
+	_on_stress(GameState.stress)
+	_refresh_pay()
+	_on_settings()
+
+
+func _exit_tree() -> void:
+	_failed = true
+	_timing = false
+	if _voice:
+		_voice.stop()
+	if _beds:
+		_beds.stop_all()
+	if _av:
+		_av.shutdown()
+	if _hold and is_instance_valid(_hold):
+		_hold.end_round()
+	SecondDisplay.clear_call_context()
+
+
+func _process(delta: float) -> void:
+	if _failed or _paused or not GameState.shift_active:
+		return
+	if phase == "break":
+		_tick_break(delta)
+		return
+	if not _timing:
+		return
+	var tick := 0.02 if fast_timers else delta
+	_elapsed += tick
+	_idle += tick
+	if _duration:
+		_duration.text = _clock(_elapsed)
+	if not fast_timers:
+		var passive := float(_call.get("stress_passive", 0.04))
+		if passive > 0.0:
+			GameState.add_stress(passive * delta)
+		if _elapsed > float(_call.get("target_seconds", 60)):
+			GameState.add_stress(float(_call.get("overtime_stress", 0.22)) * delta)
+		if not GameState.shift_active:
+			return
+		_tick_patience(delta)
+	_push_strip()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _settings and _settings.visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if _goals and _goals.visible:
+			_goals.visible = false
+			get_viewport().set_input_as_handled()
+			return
+		if _paused:
+			_set_paused(false)
+		else:
+			_set_paused(true)
+		get_viewport().set_input_as_handled()
+
+
+func _input(event: InputEvent) -> void:
+	if _settings and _settings.visible:
+		return
+	if _paused:
+		return
+	if not (event is InputEventKey):
+		return
+	var key := event as InputEventKey
+	if key.echo:
+		return
+	if UserSettings.is_ptt_event(key):
+		var focus := get_viewport().gui_get_focus_owner()
+		var is_space := key.keycode == KEY_SPACE or key.physical_keycode == KEY_SPACE
+		if focus is LineEdit and is_space:
+			return
+		get_viewport().set_input_as_handled()
+		if key.pressed:
+			_idle = 0.0
+			_av.start_push_to_talk()
+		else:
+			_av.stop_push_to_talk()
+		return
+	if not key.pressed:
+		return
+	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
+	var focus2 := get_viewport().gui_get_focus_owner()
+	var typing := focus2 is LineEdit
+	if code == KEY_G and not typing:
+		_toggle_goals()
+		get_viewport().set_input_as_handled()
+		return
+	if code == KEY_H and not typing:
+		_toggle_hold()
+		get_viewport().set_input_as_handled()
+		return
+	if code == KEY_TAB:
+		return
+	if typing:
+		return
+	if code == KEY_ENTER or code == KEY_KP_ENTER:
+		_confirm()
+		get_viewport().set_input_as_handled()
+		return
+	if code >= KEY_1 and code <= KEY_4:
+		_activate(int(code - KEY_1))
+		get_viewport().set_input_as_handled()
+
+
+func start_morning(shift: Dictionary) -> void:
+	_queue = shift.get("calls", [])
+	_index = 0
+	_reset_day_stats()
+	GameState.begin_day(shift)
+	GameState.pending_callbacks.clear()
+	_shown_pay = GameState.base_pay
+	_refresh_pay()
+	_start_current()
+
+
+func resume_shift(data: Dictionary) -> void:
+	_queue = data.get("queue", [])
+	_index = int(data.get("queue_index", 0))
+	_handle_sum = float(data.get("handle_sum", 0.0))
+	_fcr_hits = int(data.get("fcr_hits", 0))
+	_fcr_total = int(data.get("fcr_total", 0))
+	_rating_sum = int(data.get("rating_sum", 0))
+	_rating_n = int(data.get("rating_n", 0))
+	_clean_calls = int(data.get("clean_calls", 0))
+	_incidents = []
+	var incidents: Variant = data.get("incidents", [])
+	if typeof(incidents) == TYPE_ARRAY:
+		for item in incidents:
+			_incidents.append(str(item))
+	GameState.shift_active = true
+	GameState.clock_running = true
+	GameState.stress_changed.emit(GameState.stress)
+	_shown_pay = _today_pay()
+	_refresh_pay()
+	_start_current()
+
+
+func export_state() -> Dictionary:
+	return {
+		"shift_active": true,
+		"queue": _queue.duplicate(true),
+		"queue_index": _index,
+		"handle_sum": _handle_sum,
+		"fcr_hits": _fcr_hits,
+		"fcr_total": _fcr_total,
+		"rating_sum": _rating_sum,
+		"rating_n": _rating_n,
+		"clean_calls": _clean_calls,
+		"incidents": _incidents.duplicate(),
+		"day_label": GameState.day_label,
+	}
+
+
+func report_metrics() -> Dictionary:
+	var fcr := 0.0
+	if _fcr_total > 0:
+		fcr = float(_fcr_hits) * 100.0 / float(_fcr_total)
+	var rating := 0.0
+	if _rating_n > 0:
+		rating = float(_rating_sum) / float(_rating_n)
+	return {
+		"handle_seconds": int(_handle_sum),
+		"fcr": fcr,
+		"rating": rating,
+		"streak": GameState.max_combo,
+		"combo": GameState.combo,
+		"incidents": _incidents.duplicate(),
+		"clean_calls": _clean_calls,
+		"calls_closed": _fcr_total,
+	}
+
+
+func current_call() -> Dictionary:
+	return _call
+
+
+func debug_answer() -> void:
+	_answer()
+
+
+func debug_name(text: String) -> void:
+	if _name_edit:
+		_name_edit.text = text
+	_submit_name()
+
+
+func debug_detail(action: String) -> void:
+	_detail(action)
+
+
+func debug_ask_relevant() -> void:
+	var guard := 0
+	while phase == "ask" and guard < 8:
+		guard += 1
+		var questions: Array = _call.get("questions", [])
+		var picked := false
+		for question in questions:
+			if typeof(question) != TYPE_DICTIONARY:
+				continue
+			var row: Dictionary = question
+			if bool(row.get("relevant", false)) and not bool(row.get("_asked", false)):
+				_ask(row)
+				picked = true
+				break
+		if not picked:
+			break
+
+
+func debug_search_best() -> void:
+	var words: Array = _call.get("keywords", [])
+	_run_search(" ".join(words))
+
+
+func debug_open_best_article() -> void:
+	_open_article(str(_call.get("kb_id", "")))
+
+
+func debug_walk() -> void:
+	var guard := 0
+	while phase == "walk" and guard < 6:
+		guard += 1
+		_advance_walk()
+
+
+func debug_fix_best() -> void:
+	var fix_id := str(_call.get("best_fix", "remote_in"))
+	if bool(_call.get("social_engineer", false)):
+		fix_id = "escalate_security"
+	_apply_fix(fix_id)
+
+
+func debug_close() -> void:
+	_pick_resolution(true)
+
+
+func debug_skip_break() -> void:
+	if phase == "break":
+		_finish_break()
+
+
+func _start_current() -> void:
+	if _index < 0 or _index >= _queue.size():
+		_finish_day()
+		return
+	var item: Variant = _queue[_index]
+	if typeof(item) != TYPE_DICTIONARY:
+		_index += 1
+		_start_current()
+		return
+	_call = item
+	_voice.set_call(str(_call.get("voice_dir", _call.get("id", ""))))
+	_av.set_expected_name(str(_call.get("caller_name", "")))
+	_end_hold(true)
+	_reset_call()
+	_enter_ring()
+
+
+func _reset_call() -> void:
+	_name_ok = false
+	_name_attempts = 0
+	_bad_verify = false
+	_verified_action = ""
+	_relevant = 0
+	_kb_done = false
+	_walk_at = 0
+	_fix = {}
+	_elapsed = 0.0
+	_timing = false
+	_idle = 0.0
+	_patience_max = float(_call.get("patience", 80))
+	_patience = _patience_max
+	var questions: Array = _call.get("questions", [])
+	for question in questions:
+		if typeof(question) == TYPE_DICTIONARY:
+			(question as Dictionary)["_asked"] = false
+
+
+func _reset_day_stats() -> void:
+	_handle_sum = 0.0
+	_fcr_hits = 0
+	_fcr_total = 0
+	_rating_sum = 0
+	_rating_n = 0
+	_incidents.clear()
+	_clean_calls = 0
+
+
+func _enter_ring() -> void:
+	phase = "ring"
+	_timing = false
+	_paint_caller(false)
+	_ticket_id.text = "INCOMING"
+	_subject.text = "Floor 2 line"
+	_say("The phone is ringing.")
+	_wipe(_actions)
+	var hint := Label.new()
+	hint.text = "Click the phone or press Enter."
+	hint.theme_type_variation = "MutedLabel"
+	_actions.add_child(hint)
+	_paint_steps()
+	_refresh_badge()
+	_start_ring()
+	if _beds:
+		_beds.play_ring()
+	_sync_context("Ringing")
+
+
+func _answer() -> void:
+	if phase != "ring":
+		return
+	_sfx.play_click()
+	_stop_ring()
+	if _beds:
+		_beds.stop_ring()
+	_timing = true
+	_say(str(_call.get("intro", "Hello?")))
+	_voice.speak("intro", str(_call.get("intro", "")))
+	_enter_verify()
+
+
+func _enter_verify() -> void:
+	phase = "verify"
+	_paint_caller(false)
+	_ticket_id.text = str(_call.get("ticket_id", "INC"))
+	_subject.text = "Verify the caller"
+	_paint_steps()
+	_wipe(_actions)
+	var hint := Label.new()
+	hint.text = "Type the name they gave you. Hold %s to dictate it." % UserSettings.ptt_label()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = "MutedLabel"
+	_actions.add_child(hint)
+	_name_edit = LineEdit.new()
+	_name_edit.placeholder_text = "Caller name"
+	_name_edit.text_submitted.connect(func(_t: String) -> void: _submit_name())
+	_actions.add_child(_name_edit)
+	_actions.add_child(_choice("Check name", _submit_name))
+	_sync_context("Verify")
+	_name_edit.grab_focus()
+
+
+func _submit_name() -> void:
+	if phase != "verify":
+		return
+	_idle = 0.0
+	var typed := ""
+	if _name_edit:
+		typed = _name_edit.text
+	if GradeRules.names_match(typed, str(_call.get("caller_name", ""))):
+		_name_ok = true
+		_sfx.play_click()
+		_enter_detail()
+		return
+	_name_attempts += 1
+	_name_ok = false
+	GameState.note_streak("break")
+	GameState.add_stress(8.0)
+	_sfx.play_click()
+	if _name_attempts >= 2:
+		_say("Two misses. The directory is all you have, and the portrait stays a question mark.")
+		_enter_detail()
+		return
+	_say("That name is not on this call. Try the one they said.")
+
+
+func _enter_detail() -> void:
+	phase = "detail"
+	_paint_caller(_name_ok)
+	_subject.text = str(_call.get("subject", "Ticket"))
+	_paint_steps()
+	_wipe(_actions)
+	var lines := CallLoop.directory_lines(_call)
+	for line in lines:
+		var lab := Label.new()
+		lab.text = line
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_actions.add_child(lab)
+	_actions.add_child(_choice("Detail matches", func() -> void: _detail("match")))
+	_actions.add_child(_choice("Refuse — detail doesn't match", func() -> void: _detail("refuse")))
+	_actions.add_child(_choice("Escalate to security", func() -> void: _detail("security")))
+	_remember_picks()
+	_sync_context("Verify")
+
+
+func _detail(action: String) -> void:
+	if phase != "detail":
+		return
+	_idle = 0.0
+	_verified_action = action
+	var ok := CallLoop.detail_ok(_call)
+	_sfx.play_click()
+	if action == "match":
+		if ok:
+			_say("Directory matches. Ask what changed.")
+			_enter_ask()
+		else:
+			_bad_verify = true
+			GameState.add_stress(6.0)
+			GameState.note_streak("break")
+			_say("You marked it as a match. The directory does not.")
+			_enter_ask()
+		return
+	if action == "refuse":
+		if ok:
+			_fix = {
+				"pay": 0, "stress": 10.0, "streak": "break", "fcr": false,
+				"incident": false, "rating": 1, "tier": "wrong", "callback": false,
+				"line": "They were in the directory. The problem is still open.",
+			}
+			GameState.add_stress(10.0)
+			_say(str(_fix.get("line", "")))
+		else:
+			_fix = CallLoop.grade_fix(_call, "escalate_security", false)
+			_say("Refused. The account stays as it was.")
+		_enter_close()
+		return
+	if ok:
+		_fix = CallLoop.grade_fix(_call, "escalate_security", false)
+	else:
+		_fix = CallLoop.grade_fix(_call, "escalate_security", false)
+	_say(str(_fix.get("line", "Security has it.")))
+	_enter_close()
+
+
+func _enter_ask() -> void:
+	phase = "ask"
+	_subject.text = str(_call.get("subject", ""))
+	_paint_steps()
+	_wipe(_actions)
+	var need := int(_call.get("ask_need", 2))
+	var head := Label.new()
+	head.text = "Ask %d. Each answer narrows it." % need
+	head.theme_type_variation = "MutedLabel"
+	_actions.add_child(head)
+	var questions: Array = _call.get("questions", [])
+	for question in questions:
+		if typeof(question) != TYPE_DICTIONARY:
+			continue
+		var row: Dictionary = question
+		if bool(row.get("_asked", false)):
+			continue
+		_actions.add_child(_choice(str(row.get("text", "Ask")), _ask.bind(row)))
+	_remember_picks()
+	_sync_context("Ask")
+
+
+func _ask(question: Dictionary) -> void:
+	if phase != "ask":
+		return
+	_idle = 0.0
+	question["_asked"] = true
+	_sfx.play_click()
+	_say(str(question.get("answer", "")))
+	_voice.speak(str(question.get("id", "ask")), str(question.get("answer", "")))
+	if bool(question.get("relevant", false)):
+		_relevant += 1
+	else:
+		GameState.add_stress(2.0)
+		_patience = maxf(_patience - 8.0, 0.0)
+		_refresh_patience()
+	var need := int(_call.get("ask_need", 2))
+	if _relevant < need:
+		_enter_ask()
+		return
+	_say("%s\n%s" % [str(question.get("answer", "")), str(_call.get("narrowed", ""))])
+	if bool(_call.get("complex", false)):
+		_enter_kb()
+	else:
+		_enter_fix()
+
+
+func _enter_kb() -> void:
+	phase = "kb"
+	_paint_steps()
+	_wipe(_actions)
+	var head := Label.new()
+	head.text = "Knowledge base. Search with the words they used."
+	head.theme_type_variation = "MutedLabel"
+	_actions.add_child(head)
+	_search_edit = LineEdit.new()
+	_search_edit.placeholder_text = "Keywords"
+	_search_edit.text_submitted.connect(func(text: String) -> void: _run_search(text))
+	_actions.add_child(_search_edit)
+	_actions.add_child(_choice("Search", func() -> void: _run_search(_search_edit.text if _search_edit else "")))
+	_actions.add_child(_choice("Skip to the toolbox", _enter_fix))
+	_sync_context("Knowledge")
+	_search_edit.grab_focus()
+
+
+func _run_search(query: String) -> void:
+	if phase != "kb":
+		return
+	_idle = 0.0
+	_sfx.play_click()
+	var hits: Array = CallLoop.search_kb(query)
+	_wipe(_actions)
+	var head := Label.new()
+	head.text = "Results for \"%s\"" % query.strip_edges()
+	head.theme_type_variation = "MutedLabel"
+	_actions.add_child(head)
+	if hits.is_empty():
+		var empty := Label.new()
+		empty.text = "Nothing scored. Try the words from the caller."
+		_actions.add_child(empty)
+	for hit in hits:
+		if typeof(hit) != TYPE_DICTIONARY:
+			continue
+		var article: Dictionary = hit
+		var label := "%s  ·  %s" % [str(article.get("id", "")), str(article.get("title", ""))]
+		_actions.add_child(_choice(label, _open_article.bind(str(article.get("id", "")))))
+	_actions.add_child(_choice("Search again", _enter_kb))
+	_actions.add_child(_choice("Skip to the toolbox", _enter_fix))
+	_remember_picks()
+
+
+func _open_article(article_id: String) -> void:
+	_idle = 0.0
+	_sfx.play_click()
+	var article := CallLoop.find_article(article_id)
+	if article.is_empty():
+		return
+	var right := article_id == str(_call.get("kb_id", ""))
+	_wipe(_actions)
+	var title := Label.new()
+	title.text = "%s  ·  %s" % [article_id, str(article.get("title", ""))]
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_actions.add_child(title)
+	var body := Label.new()
+	body.text = str(article.get("summary", ""))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_actions.add_child(body)
+	if right:
+		_walk_at = 0
+		_say(str(article.get("summary", "")))
+		phase = "walk"
+		_paint_steps()
+		_show_walk_step()
+		return
+	var miss := Label.new()
+	miss.text = "That article doesn't match what they described."
+	miss.theme_type_variation = "WarnLabel"
+	_actions.add_child(miss)
+	_actions.add_child(_choice("Back to search", _enter_kb))
+	_actions.add_child(_choice("Skip to the toolbox", _enter_fix))
+
+
+func _show_walk_step() -> void:
+	phase = "walk"
+	var steps: Array = _call.get("walk", [])
+	if _walk_at >= steps.size():
+		_kb_done = true
+		_call["kb_done"] = true
+		_say("They followed the article.")
+		_enter_fix()
+		return
+	var step: Dictionary = steps[_walk_at]
+	_wipe(_actions)
+	var progress := Label.new()
+	progress.text = "Walk them through  ·  %d / %d" % [_walk_at + 1, steps.size()]
+	progress.theme_type_variation = "AccentLabel"
+	_actions.add_child(progress)
+	var line := Label.new()
+	line.text = str(step.get("do", ""))
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_actions.add_child(line)
+	_actions.add_child(_choice("They did that", _advance_walk))
+	_remember_picks()
+	_sync_context("Knowledge")
+
+
+func _advance_walk() -> void:
+	if phase != "walk":
+		return
+	_idle = 0.0
+	_sfx.play_click()
+	var steps: Array = _call.get("walk", [])
+	if _walk_at < steps.size():
+		var step: Dictionary = steps[_walk_at]
+		_say(str(step.get("says", "OK.")))
+	_walk_at += 1
+	_show_walk_step()
+
+
+func _enter_fix() -> void:
+	phase = "fix"
+	_paint_steps()
+	_wipe(_actions)
+	var head := Label.new()
+	head.text = "Toolbox. One best fix, one partial, and the rest make it worse."
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.theme_type_variation = "MutedLabel"
+	_actions.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	_actions.add_child(grid)
+	for pair in CallLoop.FIXES:
+		var fix_id := str(pair[0])
+		var btn := _choice(str(pair[1]), _apply_fix.bind(fix_id))
+		btn.size_flags_horizontal = SIZE_EXPAND_FILL
+		grid.add_child(btn)
+	if _bad_verify or bool(_call.get("social_engineer", false)):
+		_actions.add_child(_choice("Escalate to security", _apply_fix.bind("escalate_security")))
+	_remember_picks()
+	_sync_context("Fix")
+
+
+func _apply_fix(fix_id: String) -> void:
+	if phase != "fix":
+		return
+	_idle = 0.0
+	_sfx.play_click()
+	if _kb_done:
+		_call["kb_done"] = true
+	_fix = CallLoop.grade_fix(_call, fix_id, _bad_verify)
+	_say(str(_fix.get("line", "")))
+	_enter_close()
+
+
+func _enter_close() -> void:
+	phase = "close"
+	_paint_steps()
+	_wipe(_actions)
+	var head := Label.new()
+	head.text = "Resolution code"
+	head.theme_type_variation = "MutedLabel"
+	_actions.add_child(head)
+	for row in _resolution_rows():
+		var correct := bool(row.get("correct", false))
+		_actions.add_child(_choice(str(row.get("text", "")), _pick_resolution.bind(correct)))
+	_remember_picks()
+	_sync_context("Close")
+
+
+func _resolution_rows() -> Array:
+	var cat := str(_call.get("category", "request")).replace("_", " ")
+	var correct_text := "Solved — %s" % cat
+	var tier := str(_fix.get("tier", ""))
+	if tier == "escalate":
+		correct_text = "Escalated to Tier 2"
+	elif bool(_fix.get("incident", false)):
+		correct_text = "Incident — account changed"
+	elif _verified_action == "refuse" or (_verified_action == "security" and bool(_call.get("social_engineer", false))):
+		correct_text = "Refused — failed directory check"
+	return [
+		{"text": correct_text, "correct": true},
+		{"text": "Closed — user error", "correct": false},
+		{"text": "Duplicate", "correct": false},
+	]
+
+
+func _pick_resolution(correct: bool) -> void:
+	if phase != "close":
+		return
+	_idle = 0.0
+	_sfx.play_click()
+	var pay := int(_fix.get("pay", 0))
+	var stress := float(_fix.get("stress", 0.0))
+	var rating := int(_fix.get("rating", 3))
+	if not _name_ok and str(_fix.get("streak", "")) == "up":
+		_fix["streak"] = "break"
+	var resolved := CallLoop.apply_resolution(pay, correct)
+	pay = int(resolved.get("pay", pay))
+	stress += float(resolved.get("stress", 0.0))
+	rating = clampi(rating + int(resolved.get("rating_delta", 0)), 1, 5)
+	var kind := str(_fix.get("streak", "hold"))
+	var before := GameState.combo
+	GameState.note_streak(kind)
+	var mult := 1.0
+	if kind == "up":
+		mult = CallLoop.multiplier(GameState.combo)
+		_clean_calls += 1
+	elif kind == "break":
+		mult = 1.0
+	if pay > 0 and kind == "up":
+		pay = int(round(float(pay) * mult))
+	if stress != 0.0:
+		GameState.add_stress(stress)
+	if not GameState.shift_active:
+		return
+	if bool(_fix.get("callback", false)):
+		var source := str(_call.get("id", "")).trim_suffix("_cb")
+		GameState.queue_callback(source)
+	if bool(_fix.get("incident", false)):
+		_incidents.append("%s · %s" % [str(_call.get("ticket_id", "")), str(_call.get("caller_name", ""))])
+	_fcr_total += 1
+	if bool(_fix.get("fcr", false)) and correct:
+		_fcr_hits += 1
+	_rating_sum += rating
+	_rating_n += 1
+	_handle_sum += _elapsed
+	var from_pay := _today_pay()
+	GameState.record_grade({
+		"letter": _letter_for_rating(rating),
+		"bonus": pay,
+		"points": rating * 18,
+		"ticket_id": str(_call.get("ticket_id", "")),
+		"caller_name": str(_call.get("caller_name", "")),
+		"title": str(_call.get("subject", "")),
+		"reasons": [str(_fix.get("line", ""))],
+		"roast": _roast(rating),
+		"fcr": bool(_fix.get("fcr", false)),
+		"rating": rating,
+		"handle": int(_elapsed),
+		"streak": GameState.combo,
+	})
+	_timing = false
+	var incident := bool(_fix.get("incident", false))
+	_play_stamp("INCIDENT" if incident else "RESOLVED", incident)
+	_sfx.play_stamp()
+	if not incident:
+		_sfx.play_chime()
+	_animate_pay(from_pay, _today_pay())
+	if before != GameState.combo or kind == "up":
+		_refresh_combo()
+	_index += 1
+	if not GameState.shift_active:
+		return
+	if _index >= _queue.size():
+		_finish_day()
+		return
+	_enter_break()
+
+
+func _enter_break() -> void:
+	phase = "break"
+	_timing = false
+	_stop_ring()
+	_paint_caller(false)
+	_ticket_id.text = "BETWEEN CALLS"
+	_subject.text = "Catch your breath"
+	_say("Fifteen seconds. Stress eases a little. Ready skips it.")
+	_wipe(_actions)
+	_break_left = 0.4 if fast_timers else 15.0
+	var btn := _choice("Ready", _finish_break)
+	_actions.add_child(btn)
+	_paint_steps()
+	_refresh_badge()
+	_sync_context("Break")
+
+
+func _tick_break(delta: float) -> void:
+	var step := 0.2 if fast_timers else delta
+	_break_left -= step
+	if not fast_timers:
+		GameState.add_stress(-0.35 * delta)
+	if _break_left <= 0.0:
+		_finish_break()
+
+
+func _finish_break() -> void:
+	if phase != "break":
+		return
+	phase = "boot"
+	_start_current()
+
+
+func _finish_day() -> void:
+	phase = "done"
+	_timing = false
+	_stop_ring()
+	if _beds:
+		_beds.stop_all()
+	day_finished.emit(report_metrics())
+
+
+func _hangup() -> void:
+	if _failed or phase == "done" or phase == "break" or phase == "ring":
+		return
+	_timing = false
+	GameState.note_streak("break")
+	GameState.add_stress(14.0)
+	_fcr_total += 1
+	_rating_sum += 1
+	_rating_n += 1
+	_handle_sum += _elapsed
+	GameState.record_grade({
+		"letter": "D",
+		"bonus": 0,
+		"points": 10,
+		"ticket_id": str(_call.get("ticket_id", "")),
+		"caller_name": str(_call.get("caller_name", "")),
+		"title": str(_call.get("subject", "")),
+		"reasons": ["They hung up."],
+		"roast": "The line went dead.",
+		"fcr": false,
+		"rating": 1,
+		"handle": int(_elapsed),
+	})
+	_say("They hung up.")
+	_index += 1
+	if not GameState.shift_active:
+		return
+	if _index >= _queue.size():
+		_finish_day()
+	else:
+		_enter_break()
+
+
+func _tick_patience(delta: float) -> void:
+	if phase == "ring" or phase == "break" or phase == "done":
+		return
+	var rate := 0.28
+	if _idle > 10.0:
+		rate = 0.7
+	if _on_hold:
+		rate = 0.85
+	_patience -= rate * delta
+	_refresh_patience()
+	if _patience <= 0.0:
+		_hangup()
+
+
+func _toggle_hold() -> void:
+	if _on_hold:
+		_end_hold(false)
+		return
+	if phase != "ask" and phase != "kb" and phase != "walk" and phase != "fix" and phase != "detail":
+		return
+	_on_hold = true
+	_idle = 0.0
+	if _hold == null:
+		_hold = HoldMinigame.new()
+		_hold.sorted_ok.connect(func() -> void:
+			if _on_hold:
+				GameState.relieve_stress(1.2)
+		)
+		_hold.sorted_bad.connect(func() -> void:
+			if _on_hold:
+				GameState.add_stress(2.0)
+		)
+		_hold_layer.add_child(_hold)
+	_hold.begin()
+	_hold_layer.visible = true
+	if _beds:
+		_beds.play_hold()
+	_sync_context("Hold")
+
+
+func _end_hold(silent: bool) -> void:
+	if not _on_hold and silent:
+		if _beds:
+			_beds.stop_hold()
+		return
+	_on_hold = false
+	if _hold and is_instance_valid(_hold):
+		_hold.end_round()
+	if _hold_layer:
+		_hold_layer.visible = false
+	if _beds:
+		_beds.stop_hold()
+	if not silent:
+		_say("Back from hold.")
+
+
+func _set_paused(on: bool) -> void:
+	_paused = on
+	_pause_layer.visible = on
+	if on:
+		_stop_ring()
+		if _beds:
+			_beds.stop_ring()
+	elif phase == "ring":
+		_start_ring()
+		if _beds:
+			_beds.play_ring()
+
+
+func _open_pause_settings() -> void:
+	if _settings and _settings.has_method("open"):
+		_settings.open()
+
+
+func _save_into(slot_id: String) -> void:
+	var data := SaveSlots.capture(export_state())
+	if SaveSlots.write_slot(slot_id, data):
+		_say_status("Saved %s." % slot_id.replace("_", " "))
+
+
+func _say_status(text: String) -> void:
+	if _save_row == null:
+		return
+	var lab := _save_row.get_node_or_null("Status") as Label
+	if lab:
+		lab.text = text
+
+
+func _build() -> void:
+	_bg = ColorRect.new()
+	_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_bg.color = Color("0b1118")
+	add_child(_bg)
+
+	var header := PanelContainer.new()
+	header.theme_type_variation = "HeaderPanel"
+	header.set_anchors_preset(PRESET_TOP_WIDE)
+	header.offset_bottom = 58
+	add_child(header)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 10)
+	header.add_child(bar)
+	var inset := MarginContainer.new()
+	inset.size_flags_horizontal = SIZE_EXPAND_FILL
+	inset.add_theme_constant_override("margin_left", 12)
+	inset.add_theme_constant_override("margin_right", 12)
+	inset.add_theme_constant_override("margin_top", 6)
+	inset.add_theme_constant_override("margin_bottom", 6)
+	bar.add_child(inset)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	inset.add_child(row)
+
+	var brand := Label.new()
+	brand.text = "HelpNow"
+	brand.theme_type_variation = "BrandLabel"
+	row.add_child(brand)
+	_day = Label.new()
+	_day.text = "MONDAY"
+	_day.theme_type_variation = "HeaderLabel"
+	_day.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(_day)
+
+	_monitor = Button.new()
+	_monitor.theme_type_variation = "HeaderButton"
+	_monitor.pressed.connect(func() -> void:
+		_sfx.play_click()
+		SecondDisplay.toggle_mode()
+	)
+	row.add_child(_monitor)
+
+	var goals_btn := Button.new()
+	goals_btn.text = "Goals"
+	goals_btn.theme_type_variation = "HeaderButton"
+	goals_btn.pressed.connect(_toggle_goals)
+	row.add_child(goals_btn)
+
+	var pay_box := VBoxContainer.new()
+	pay_box.add_theme_constant_override("separation", 0)
+	row.add_child(pay_box)
+	_pay = Label.new()
+	_pay.text = "$0"
+	_pay.theme_type_variation = "HeaderMono"
+	pay_box.add_child(_pay)
+	_combo = Label.new()
+	_combo.text = ""
+	_combo.theme_type_variation = "HeaderLabel"
+	pay_box.add_child(_combo)
+
+	var stress_box := VBoxContainer.new()
+	stress_box.custom_minimum_size = Vector2(120, 0)
+	row.add_child(stress_box)
+	_stress_label = Label.new()
+	_stress_label.text = "Stress 16"
+	_stress_label.theme_type_variation = "HeaderLabel"
+	stress_box.add_child(_stress_label)
+	_stress_meter = _Meter.new()
+	_stress_meter.custom_minimum_size = Vector2(120, 10)
+	_stress_meter.invert = true
+	stress_box.add_child(_stress_meter)
+
+	var phone_wrap := Control.new()
+	phone_wrap.custom_minimum_size = Vector2(54, 46)
+	row.add_child(phone_wrap)
+	_phone = PhoneIcon.new()
+	_phone.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_phone.pressed.connect(_answer)
+	phone_wrap.add_child(_phone)
+	_badge = Label.new()
+	_badge.set_anchors_preset(PRESET_TOP_RIGHT)
+	_badge.offset_left = -16
+	_badge.offset_top = -2
+	_badge.offset_right = 2
+	_badge.offset_bottom = 16
+	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_badge.add_theme_font_size_override("font_size", 11)
+	_badge.text = ""
+	phone_wrap.add_child(_badge)
+
+	var body := MarginContainer.new()
+	body.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	body.offset_top = 66
+	body.add_theme_constant_override("margin_left", 14)
+	body.add_theme_constant_override("margin_right", 14)
+	body.add_theme_constant_override("margin_top", 8)
+	body.add_theme_constant_override("margin_bottom", 12)
+	add_child(body)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 12)
+	body.add_child(columns)
+
+	var caller := PanelContainer.new()
+	caller.custom_minimum_size = Vector2(230, 150)
+	caller.size_flags_vertical = SIZE_SHRINK_BEGIN
+	caller.theme_type_variation = "SurfacePanel"
+	columns.add_child(caller)
+	var caller_m := MarginContainer.new()
+	caller_m.add_theme_constant_override("margin_left", 10)
+	caller_m.add_theme_constant_override("margin_right", 10)
+	caller_m.add_theme_constant_override("margin_top", 8)
+	caller_m.add_theme_constant_override("margin_bottom", 8)
+	caller.add_child(caller_m)
+	var caller_row := HBoxContainer.new()
+	caller_row.add_theme_constant_override("separation", 8)
+	caller_m.add_child(caller_row)
+	_caller_mark = Label.new()
+	_caller_mark.text = "?"
+	_caller_mark.custom_minimum_size = Vector2(52, 52)
+	_caller_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caller_mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caller_mark.theme_type_variation = "TitleLabel"
+	caller_row.add_child(_caller_mark)
+	var caller_col := VBoxContainer.new()
+	caller_col.size_flags_horizontal = SIZE_EXPAND_FILL
+	caller_row.add_child(caller_col)
+	_caller_name = Label.new()
+	_caller_name.text = "?"
+	_caller_name.theme_type_variation = "TitleLabel"
+	caller_col.add_child(_caller_name)
+	_duration = Label.new()
+	_duration.text = "0:00"
+	_duration.theme_type_variation = "MonoLabel"
+	caller_col.add_child(_duration)
+	var pat_cap := Label.new()
+	pat_cap.text = "Patience"
+	pat_cap.theme_type_variation = "MutedLabel"
+	caller_col.add_child(pat_cap)
+	_patience_meter = _Meter.new()
+	_patience_meter.custom_minimum_size = Vector2(120, 8)
+	caller_col.add_child(_patience_meter)
+
+	var ticket := PanelContainer.new()
+	ticket.size_flags_horizontal = SIZE_EXPAND_FILL
+	ticket.size_flags_vertical = SIZE_EXPAND_FILL
+	ticket.theme_type_variation = "SurfacePanel"
+	columns.add_child(ticket)
+	var ticket_m := MarginContainer.new()
+	ticket_m.add_theme_constant_override("margin_left", 14)
+	ticket_m.add_theme_constant_override("margin_right", 14)
+	ticket_m.add_theme_constant_override("margin_top", 10)
+	ticket_m.add_theme_constant_override("margin_bottom", 10)
+	ticket.add_child(ticket_m)
+	var ticket_col := VBoxContainer.new()
+	ticket_col.add_theme_constant_override("separation", 8)
+	ticket_col.size_flags_vertical = SIZE_EXPAND_FILL
+	ticket_m.add_child(ticket_col)
+	_ticket_id = Label.new()
+	_ticket_id.theme_type_variation = "AccentLabel"
+	ticket_col.add_child(_ticket_id)
+	_subject = Label.new()
+	_subject.theme_type_variation = "TitleLabel"
+	_subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ticket_col.add_child(_subject)
+	_steps = HBoxContainer.new()
+	_steps.add_theme_constant_override("separation", 6)
+	ticket_col.add_child(_steps)
+	_quote = Label.new()
+	_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quote.theme_type_variation = "MutedLabel"
+	ticket_col.add_child(_quote)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ticket_col.add_child(scroll)
+	_actions = VBoxContainer.new()
+	_actions.size_flags_horizontal = SIZE_EXPAND_FILL
+	_actions.add_theme_constant_override("separation", 6)
+	scroll.add_child(_actions)
+
+	_hold_layer = PanelContainer.new()
+	_hold_layer.visible = false
+	_hold_layer.theme_type_variation = "PopupCard"
+	_hold_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_hold_layer.offset_left = 250
+	_hold_layer.offset_top = 150
+	_hold_layer.offset_right = -20
+	_hold_layer.offset_bottom = -20
+	add_child(_hold_layer)
+
+	_goals = PanelContainer.new()
+	_goals.visible = false
+	_goals.theme_type_variation = "PopupCard"
+	_goals.set_anchors_preset(PRESET_TOP_RIGHT)
+	_goals.offset_left = -360
+	_goals.offset_top = 64
+	_goals.offset_right = -16
+	_goals.offset_bottom = 220
+	add_child(_goals)
+	_goals_body = VBoxContainer.new()
+	_goals.add_child(_goals_body)
+
+	_stamp = Label.new()
+	_stamp.visible = false
+	_stamp.text = "RESOLVED"
+	_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stamp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_stamp.set_anchors_preset(PRESET_CENTER)
+	_stamp.offset_left = -180
+	_stamp.offset_top = -40
+	_stamp.offset_right = 180
+	_stamp.offset_bottom = 40
+	_stamp.add_theme_font_size_override("font_size", 48)
+	_stamp.mouse_filter = MOUSE_FILTER_IGNORE
+	_stamp.pivot_offset = Vector2(180, 40)
+	add_child(_stamp)
+
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 40
+	_pause_layer.visible = false
+	add_child(_pause_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.45)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_pause_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_pause_layer.add_child(center)
+	var card := PanelContainer.new()
+	card.theme_type_variation = "PopupCard"
+	card.custom_minimum_size = Vector2(320, 280)
+	center.add_child(card)
+	var pause_box := VBoxContainer.new()
+	pause_box.add_theme_constant_override("separation", 8)
+	card.add_child(pause_box)
+	var pause_title := Label.new()
+	pause_title.text = "Paused"
+	pause_title.theme_type_variation = "TitleLabel"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_box.add_child(pause_title)
+	pause_box.add_child(_menu_button("Resume", func() -> void: _set_paused(false)))
+	pause_box.add_child(_menu_button("Save", _show_save_slots))
+	pause_box.add_child(_menu_button("Settings", _open_pause_settings))
+	pause_box.add_child(_menu_button("Quit to Menu", func() -> void: quit_to_menu.emit()))
+	_save_row = VBoxContainer.new()
+	_save_row.visible = false
+	_save_row.add_theme_constant_override("separation", 4)
+	pause_box.add_child(_save_row)
+	var status := Label.new()
+	status.name = "Status"
+	status.theme_type_variation = "MutedLabel"
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_save_row.add_child(status)
+
+
+func _show_save_slots() -> void:
+	_save_row.visible = true
+	var status := _save_row.get_node_or_null("Status") as Label
+	while _save_row.get_child_count() > 1:
+		var child := _save_row.get_child(1)
+		_save_row.remove_child(child)
+		child.free()
+	for slot_id in SaveSlots.SLOT_IDS:
+		var slot_name := str(slot_id)
+		var existing := SaveSlots.read_slot(slot_name)
+		var label := slot_name.replace("_", " ").capitalize()
+		if not existing.is_empty():
+			label = "%s · %s" % [label, SaveSlots.summary(existing)]
+		_save_row.add_child(_menu_button(label, _save_into.bind(slot_name)))
+	if status:
+		status.text = "Three slots. The day also autosaves when you clock out."
+
+
+func _menu_button(text: String, callback: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.theme_type_variation = "ChoiceButton"
+	btn.pressed.connect(func() -> void:
+		_sfx.play_click()
+		callback.call()
+	)
+	return btn
+
+
+func _choice(text: String, callback: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn.theme_type_variation = "ChoiceButton"
+	btn.pressed.connect(callback)
+	return btn
+
+
+func _remember_picks() -> void:
+	_picks.clear()
+	_collect_buttons(_actions)
+
+
+func _collect_buttons(node: Node) -> void:
+	for child in node.get_children():
+		if child is Button:
+			_picks.append(child)
+		else:
+			_collect_buttons(child)
+
+
+func _activate(index: int) -> void:
+	if index < 0 or index >= _picks.size():
+		return
+	var btn: Button = _picks[index]
+	if btn and not btn.disabled:
+		btn.pressed.emit()
+
+
+func _confirm() -> void:
+	if phase == "ring":
+		_answer()
+		return
+	if phase == "verify":
+		_submit_name()
+		return
+	_activate(0)
+
+
+func _paint_caller(known: bool) -> void:
+	if known:
+		var person := str(_call.get("caller_name", "?"))
+		_caller_name.text = person
+		var parts := person.split(" ")
+		var initials := ""
+		for part in parts:
+			if part != "":
+				initials += part.substr(0, 1)
+		_caller_mark.text = initials.substr(0, mini(2, initials.length()))
+	else:
+		_caller_name.text = "?"
+		_caller_mark.text = "?"
+	_duration.text = _clock(_elapsed)
+	_refresh_patience()
+	if _day:
+		_day.text = "%s  ·  %d / %d" % [GameState.day_label.to_upper(), mini(_index + 1, maxi(_queue.size(), 1)), maxi(_queue.size(), 1)]
+
+
+func _paint_steps() -> void:
+	_wipe(_steps)
+	var names: PackedStringArray = ["Verify", "Ask", "Fix", "Close"]
+	var current := 0
+	if phase == "ask":
+		current = 1
+	elif phase == "kb" or phase == "walk":
+		current = 1
+	elif phase == "fix":
+		current = 2
+	elif phase == "close" or phase == "break" or phase == "done":
+		current = 3
+	for i in names.size():
+		var lab := Label.new()
+		lab.text = names[i]
+		if i == current and phase != "ring" and phase != "break":
+			lab.theme_type_variation = "AccentLabel"
+		elif i < current:
+			lab.theme_type_variation = "OkLabel"
+		else:
+			lab.theme_type_variation = "MutedLabel"
+		_steps.add_child(lab)
+	if bool(_call.get("complex", false)) and (phase == "kb" or phase == "walk"):
+		var kb := Label.new()
+		kb.text = "KB"
+		kb.theme_type_variation = "WarnLabel"
+		_steps.add_child(kb)
+
+
+func _refresh_badge() -> void:
+	var left := _queue.size() - _index
+	if phase != "ring" and phase != "break" and phase != "boot" and phase != "done":
+		left -= 1
+	left = maxi(left, 0)
+	if _badge:
+		_badge.visible = left > 0
+		_badge.text = str(left)
+	if _phone is PhoneIcon:
+		(_phone as PhoneIcon).ringing = phase == "ring"
+		_phone.queue_redraw()
+
+
+func _refresh_patience() -> void:
+	if _patience_meter and _patience_meter.has_method("set_ratio"):
+		var ratio := 1.0
+		if _patience_max > 0.0:
+			ratio = clampf(_patience / _patience_max, 0.0, 1.0)
+		_patience_meter.set_ratio(ratio)
+
+
+func _refresh_pay() -> void:
+	var total := _today_pay()
+	if _shown_pay < 0:
+		_shown_pay = total
+	if _pay and (_pay_tween == null or not _pay_tween.is_valid()):
+		_pay.text = "Pay %s" % GameState.money(_shown_pay)
+	_refresh_combo()
+
+
+func _today_pay() -> int:
+	return GameState.base_pay + GameState.unbanked_bonus()
+
+
+func _animate_pay(from_value: int, to_value: int) -> void:
+	_shown_pay = to_value
+	if fast_timers or _pay == null:
+		if _pay:
+			_pay.text = "Pay %s" % GameState.money(to_value)
+		return
+	if _pay_tween and _pay_tween.is_valid():
+		_pay_tween.kill()
+	_pay_tween = create_tween()
+	_pay_tween.tween_method(func(value: float) -> void:
+		if _pay:
+			_pay.text = "Pay %s" % GameState.money(int(value))
+	, float(from_value), float(to_value), 0.45)
+
+
+func _refresh_combo() -> void:
+	if _combo == null:
+		return
+	var mult := CallLoop.multiplier(GameState.combo)
+	if GameState.combo >= 2:
+		_combo.text = "×%.2f" % mult
+	else:
+		_combo.text = ""
+
+
+func _on_stress(value: float) -> void:
+	if _stress_label:
+		_stress_label.text = "Stress %d" % int(round(value))
+	if _stress_meter and _stress_meter.has_method("set_ratio"):
+		_stress_meter.set_ratio(clampf(value / 100.0, 0.0, 1.0))
+
+
+func _say(text: String) -> void:
+	if _quote:
+		_quote.text = text
+
+
+func _start_ring() -> void:
+	_stop_ring()
+	if _phone == null:
+		return
+	_phone.pivot_offset = _phone.size * 0.5
+	if _phone.pivot_offset == Vector2.ZERO:
+		_phone.pivot_offset = Vector2(27, 23)
+	_ring_tween = create_tween().set_loops()
+	_ring_tween.tween_property(_phone, "rotation", deg_to_rad(8), 0.07)
+	_ring_tween.tween_property(_phone, "rotation", deg_to_rad(-8), 0.07)
+	_ring_tween.tween_property(_phone, "rotation", 0.0, 0.05)
+
+
+func _stop_ring() -> void:
+	if _ring_tween and _ring_tween.is_valid():
+		_ring_tween.kill()
+	_ring_tween = null
+	if _phone:
+		_phone.rotation = 0.0
+
+
+func _play_stamp(text: String, incident: bool) -> void:
+	if _stamp == null:
+		return
+	_stamp.text = text
+	_stamp.visible = true
+	_stamp.scale = Vector2(1.4, 1.4)
+	_stamp.rotation = deg_to_rad(-14)
+	_stamp.modulate = Color(1, 1, 1, 0)
+	var pack := _DeskTheme.tokens(UserSettings.theme_id)
+	var col := _DeskTheme.col(pack, "danger") if incident else _DeskTheme.col(pack, "ok")
+	_stamp.add_theme_color_override("font_color", col)
+	if fast_timers:
+		_stamp.scale = Vector2.ONE
+		_stamp.modulate = Color(1, 1, 1, 1)
+		_stamp.rotation = deg_to_rad(-8)
+		return
+	var tw := create_tween()
+	tw.tween_property(_stamp, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_stamp, "modulate:a", 1.0, 0.08)
+	tw.parallel().tween_property(_stamp, "rotation", deg_to_rad(-8), 0.16)
+	tw.tween_interval(0.45)
+	tw.tween_property(_stamp, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(func() -> void:
+		if _stamp:
+			_stamp.visible = false
+	)
+
+
+func _toggle_goals() -> void:
+	_goals.visible = not _goals.visible
+	if _goals.visible:
+		_fill_goals()
+
+
+func _fill_goals() -> void:
+	_wipe(_goals_body)
+	var title := Label.new()
+	title.text = "Today"
+	title.theme_type_variation = "TitleLabel"
+	_goals_body.add_child(title)
+	_goals_body.add_child(_goal_line("Clean closes", _clean_calls, 3))
+	var stress_ok := GameState.stress < 70.0
+	var stress_line := Label.new()
+	stress_line.text = "Under 70 stress  ·  %s" % ("on track" if stress_ok else "over")
+	_goals_body.add_child(stress_line)
+	var left := maxi(_queue.size() - _index, 0)
+	var queue_line := Label.new()
+	queue_line.text = "Calls still ahead  ·  %d" % left
+	_goals_body.add_child(queue_line)
+	var note := Label.new()
+	note.text = "Goals are a readout. Pay is the calls."
+	note.theme_type_variation = "MutedLabel"
+	_goals_body.add_child(note)
+
+
+func _goal_line(caption: String, have: int, need: int) -> Label:
+	var lab := Label.new()
+	lab.text = "%s  ·  %d / %d" % [caption, mini(have, need), need]
+	return lab
+
+
+func _on_settings() -> void:
+	_apply_theme()
+	if _monitor:
+		_monitor.text = "Two screens" if UserSettings.monitor_mode == "dual" else "One window"
+	if _settings and _settings.has_method("_skin"):
+		_settings._skin()
+
+
+func _apply_theme() -> void:
+	var pack := _DeskTheme.tokens(UserSettings.theme_id)
+	theme = _DeskTheme.build(UserSettings.theme_id)
+	if _bg:
+		_bg.color = _DeskTheme.col(pack, "bg")
+	if _phone is PhoneIcon:
+		(_phone as PhoneIcon).accent = _DeskTheme.col(pack, "accent")
+		(_phone as PhoneIcon).ink = _DeskTheme.col(pack, "header-text")
+		_phone.queue_redraw()
+	if _stress_meter:
+		_stress_meter.segmented = UserSettings.theme_id == "win98"
+		if _stress_meter.has_method("touch"):
+			_stress_meter.touch()
+	if _patience_meter:
+		_patience_meter.segmented = UserSettings.theme_id == "win98"
+		if _patience_meter.has_method("touch"):
+			_patience_meter.touch()
+
+
+func _sync_context(phase_name: String) -> void:
+	var caller := "?"
+	if _name_ok:
+		caller = str(_call.get("caller_name", "?"))
+	SecondDisplay.update_call_context(
+		str(_call.get("ticket_id", "")),
+		caller,
+		str(_call.get("subject", "")),
+		phase_name,
+		str(_call.get("department", "")) if _name_ok else "",
+		str(_call.get("narrowed", ""))
+	)
+	_push_strip()
+	_refresh_badge()
+
+
+func _push_strip() -> void:
+	var caller := "?"
+	if _name_ok:
+		caller = str(_call.get("caller_name", "?"))
+	var ratio := 1.0
+	if _patience_max > 0.0:
+		ratio = clampf(_patience / _patience_max, 0.0, 1.0)
+	SecondDisplay.push_strip(caller, phase, ratio, phase == "ring", GameState.stress)
+
+
+func _on_transcript(text: String) -> void:
+	var cleaned := text.strip_edges()
+	if cleaned == "":
+		return
+	if phase == "verify" and _name_edit:
+		_name_edit.text = cleaned
+		_name_edit.grab_focus()
+	elif phase == "kb" and _search_edit:
+		_search_edit.text = cleaned
+		_search_edit.grab_focus()
+
+
+func _wipe(node: Node) -> void:
+	if node == null:
+		return
+	var kids: Array = []
+	for child in node.get_children():
+		kids.append(child)
+	for child in kids:
+		node.remove_child(child)
+		child.queue_free()
+
+
+func _clock(seconds: float) -> String:
+	var total := int(seconds)
+	return "%d:%02d" % [int(total / 60), total % 60]
+
+
+func _letter_for_rating(rating: int) -> String:
+	if rating >= 5:
+		return "S"
+	if rating == 4:
+		return "A"
+	if rating == 3:
+		return "B"
+	if rating == 2:
+		return "C"
+	return "D"
+
+
+func _roast(rating: int) -> String:
+	if rating >= 5:
+		return "Clean close."
+	if rating == 4:
+		return "Solid enough."
+	if rating == 3:
+		return "It'll do. They may call back."
+	if rating == 2:
+		return "That annoyed them."
+	return "The ticket looks worse than when it rang."
+
+
+class PhoneIcon extends Button:
+	var ringing: bool = false
+	var accent: Color = Color("3dba9c")
+	var ink: Color = Color("e6edf2")
+
+	func _ready() -> void:
+		flat = true
+		text = ""
+		custom_minimum_size = Vector2(54, 46)
+		mouse_filter = MOUSE_FILTER_STOP
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var body := r.grow(-4)
+		draw_rect(body, Color(accent.r, accent.g, accent.b, 0.18 if not ringing else 0.45), true)
+		draw_rect(body, accent, false, 2.0)
+		var mid := body.position + body.size * 0.5
+		draw_arc(mid, 8.0, deg_to_rad(200), deg_to_rad(340), 16, ink, 2.0)
+		draw_line(mid + Vector2(-6, 4), mid + Vector2(-10, 10), ink, 2.0)
+		draw_line(mid + Vector2(6, 4), mid + Vector2(10, 10), ink, 2.0)
+		if ringing:
+			draw_arc(mid + Vector2(12, -8), 4.0, deg_to_rad(280), deg_to_rad(20), 8, accent, 1.5)

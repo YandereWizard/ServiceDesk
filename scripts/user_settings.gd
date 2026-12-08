@@ -25,6 +25,8 @@ var master_volume: float = 1.0
 var ring_volume: float = 0.8
 var music_volume: float = 0.55
 var voice_volume: float = 1.0
+var sfx_volume: float = 0.9
+var minigame_volume: float = 0.8
 var input_device: String = ""
 var ptt_keycode: int = KEY_V
 var ptt_space: bool = true
@@ -69,6 +71,8 @@ func load_from_disk() -> void:
 	ring_volume = float(cfg.get_value(AUDIO, "ring", 0.8))
 	music_volume = float(cfg.get_value(AUDIO, "music", 0.55))
 	voice_volume = float(cfg.get_value(AUDIO, "voice", 1.0))
+	sfx_volume = float(cfg.get_value(AUDIO, "sfx", 0.9))
+	minigame_volume = float(cfg.get_value(AUDIO, "minigames", 0.8))
 	input_device = str(cfg.get_value(AUDIO, "input_device", ""))
 	ptt_keycode = int(cfg.get_value(INPUT, "ptt_keycode", KEY_V))
 	ptt_space = bool(cfg.get_value(INPUT, "ptt_space", true))
@@ -102,6 +106,8 @@ func save_to_disk() -> void:
 	cfg.set_value(AUDIO, "ring", ring_volume)
 	cfg.set_value(AUDIO, "music", music_volume)
 	cfg.set_value(AUDIO, "voice", voice_volume)
+	cfg.set_value(AUDIO, "sfx", sfx_volume)
+	cfg.set_value(AUDIO, "minigames", minigame_volume)
 	cfg.set_value(AUDIO, "input_device", input_device)
 	cfg.set_value(INPUT, "ptt_keycode", ptt_keycode)
 	cfg.set_value(INPUT, "ptt_space", ptt_space)
@@ -180,6 +186,10 @@ func set_volume(which: String, linear: float, persist: bool = true) -> void:
 		music_volume = value
 	elif which == "voice":
 		voice_volume = value
+	elif which == "sfx":
+		sfx_volume = value
+	elif which == "minigames":
+		minigame_volume = value
 	else:
 		return
 	if persist:
@@ -319,6 +329,8 @@ func ensure_buses() -> void:
 	_ensure_bus("Ring")
 	_ensure_bus("Music")
 	_ensure_bus("Voice")
+	_ensure_bus("SFX")
+	_ensure_bus("Minigames")
 	var idx := AudioServer.get_bus_index("Record")
 	if idx == -1:
 		AudioServer.add_bus()
@@ -334,6 +346,8 @@ func apply_audio() -> void:
 	_set_linear("Ring", ring_volume)
 	_set_linear("Music", music_volume)
 	_set_linear("Voice", voice_volume)
+	_set_linear("SFX", sfx_volume)
+	_set_linear("Minigames", minigame_volume)
 	if input_device == "":
 		return
 	var devices := input_devices()
@@ -379,6 +393,8 @@ func _clamp_volumes() -> void:
 	ring_volume = clampf(ring_volume, 0.0, 1.0)
 	music_volume = clampf(music_volume, 0.0, 1.0)
 	voice_volume = clampf(voice_volume, 0.0, 1.0)
+	sfx_volume = clampf(sfx_volume, 0.0, 1.0)
+	minigame_volume = clampf(minigame_volume, 0.0, 1.0)
 	caller_id_percent = clampf(caller_id_percent, 0.0, 100.0)
 	if ptt_keycode <= 0:
 		ptt_keycode = KEY_V
