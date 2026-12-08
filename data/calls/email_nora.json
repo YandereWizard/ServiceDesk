@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "email_nora",
+  "call_type": "email",
+  "title": "Can't Send As",
+  "ticket_id": "NW-21014",
+  "caller_name": "Nora Patel",
+  "caller_id": "nora_patel",
+  "department": "Legal",
+  "subject": "Shared mailbox opens, send is denied",
+  "difficulty": "hard",
+  "target_seconds": 75,
+  "personality": "anxious",
+  "mood": "rushed",
+  "voice": "AI",
+  "voice_dir": "anxious/email",
+  "stress_passive": 0.08,
+  "overtime_stress": 0.42,
+  "sop": {
+    "kb_id": "NW-KB-MAIL-08",
+    "title": "Send As on a shared mailbox",
+    "lines": [
+      "Read access does not include Send As.",
+      "Root cause to pick: missing Send As on the shared mailbox, not an expired password.",
+      "Then, in order:",
+      "1. Confirm the shared mailbox name on the ticket.",
+      "2. Grant Send As. Do not reset the password.",
+      "3. Watch a test message leave Drafts."
+    ],
+    "warn": "A password reset locks her out of a mailbox she can already open."
+  },
+  "grade_roast": {
+    "S": "Lead: You kept them from vibrating through the phone. Textbook.",
+    "A": "Lead: Good work. They may even unclench before lunch.",
+    "B": "Lead: Resolved. They are still emailing you just to confirm.",
+    "C": "Lead: Ticket closed. Their heart rate was not.",
+    "D": "Lead: They're calling back. Bring a softer voice."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hi, sorry, Legal told me to answer the client from the shared mailbox and Outlook says I am not allowed to send as it. The draft is just sitting there.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "That is not my name. Please look again. The client is waiting on this sentence.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Yes, Nora Patel. Thank you. The mailbox is legal-clients, and I can read it.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 11
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Okay. Okay. A real greeting. I can work with that.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "I called for help sending a letter, not for a tone.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "She can read the shared mailbox and cannot send as it. The KB wants the permission, not a password reset.",
+    "choices": [
+      {
+        "id": "send_as",
+        "text": "Send As was never granted on the shared mailbox. Read access is not send access.",
+        "vague": "A permission on the mailbox",
+        "correct": true,
+        "reply": "Send As. Yes. I can open the mailbox. I cannot be it. That matches.",
+        "line_id": "diagnose_send_as",
+        "stress": 0
+      },
+      {
+        "id": "password",
+        "text": "Her password expired. Reset it and have her sign in to Outlook again.",
+        "vague": "Something about her password",
+        "correct": false,
+        "reply": "My password works. I am staring at the mailbox. Please don't reset me out of it.",
+        "line_id": "diagnose_password",
+        "stress": 12
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "Follow the KB in order. Resetting the password does not grant Send As.",
+    "steps": [
+      {
+        "id": "mailbox",
+        "text": "Confirm the shared mailbox on the ticket, not her personal address."
+      },
+      {
+        "id": "grant",
+        "text": "Grant Send As on that mailbox. Leave Read in place."
+      },
+      {
+        "id": "test",
+        "text": "Have her send a one-line test to the client thread and watch it leave Drafts."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "It sent. The draft is gone. I owe you a calmer version of this call.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to messaging",
+    "correct": false,
+    "reply": "Tier two can have it after the client has it. I needed the permission, not a transfer.",
+    "line_id": "escalate",
+    "stress": 8
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thank you. I'll stop guessing at mailbox rights.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. I'll tell counsel the client mail went out.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "Fine. I have to go be a lawyer now.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "The hold music is not going to acquire Send As rights. I'm still here. Barely.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0210",
+  "profile": {
+    "title": "Counsel",
+    "site": "Floor 4, legal",
+    "account": "npatel"
+  },
+  "vip": false,
+  "patience": {
+    "max": 79,
+    "drain": 0.616,
+    "hold_mult": 2.15,
+    "slow_after": 14,
+    "slow_mult": 1.8,
+    "irrelevant_hit": 16,
+    "snap_stress": 11,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "My laptop, Outlook. Asking about the laptop is not going to send this mail.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "A banner says I do not have permission to send as the shared mailbox. The message sits in Drafts.",
+        "line_id": "q_error",
+        "clue": "Send As was denied for the shared mailbox. Password is not the banner.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "After Legal asked me to answer clients from the shared box this morning.",
+        "line_id": "q_when",
+        "clue": "Started when sending from the shared mailbox, not from her own address.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "I was added to the mailbox yesterday. I can read it. I cannot send as it.",
+        "line_id": "q_changed",
+        "clue": "Read access is new. Send As was never granted.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "The other attorney can send from it. I am the one who cannot.",
+        "line_id": "q_others",
+        "clue": "One person lacks Send As. The mailbox itself is fine.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "The client is waiting on a sentence I cannot send."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Hello? The draft is still a draft."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'm hanging up and calling from the other attorney's desk."
+    }
+  ]
+}

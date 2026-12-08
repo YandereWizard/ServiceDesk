@@ -46,11 +46,10 @@ func _on_shift_started() -> void:
 func _boot_day() -> void:
 	_mode = "desk"
 	_desk = null
-	if _shift.is_empty():
-		_shift = _CallData.read_json("res://data/shift_monday.json")
-		_queue = _shift.get("calls", [])
+	_shift = _CallData.read_json(GameState.shift_file())
+	_queue = _shift.get("calls", [])
 	if _queue.is_empty():
-		_show_boot_error("Monday shift has no calls.")
+		_show_boot_error("This shift has no calls.")
 		return
 	_index = 0
 	_clear_children()
@@ -77,6 +76,7 @@ func _mount_desk() -> void:
 		return
 	desk.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	desk.call_finished.connect(_on_call_finished)
+	desk.break_finished.connect(_on_break_finished)
 	_desk = desk
 	add_child(desk)
 	_push_call()
@@ -99,8 +99,14 @@ func _on_call_finished(_grade: Dictionary) -> void:
 	if _index >= _queue.size():
 		_mode = "summary"
 		call_deferred("_boot_summary")
-	else:
-		call_deferred("_push_call")
+	elif _desk != null and is_instance_valid(_desk):
+		_desk.start_break()
+
+
+func _on_break_finished() -> void:
+	if _mode != "desk":
+		return
+	_push_call()
 
 
 func _on_shift_failed() -> void:
@@ -123,6 +129,7 @@ func _boot_summary() -> void:
 
 
 func _boot_death() -> void:
+	GameState.note_death()
 	var snap: Dictionary = GameState.death_snapshot()
 	_desk = null
 	_clear_children()

@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "vpn_lee",
+  "call_type": "vpn",
+  "title": "Split Tunnel",
+  "ticket_id": "NW-21040",
+  "caller_name": "Lee Okada",
+  "caller_id": "lee_okada",
+  "department": "Accounting",
+  "subject": "VPN connects, finance share times out",
+  "difficulty": "hard",
+  "target_seconds": 80,
+  "personality": "calm",
+  "mood": "steady",
+  "voice": "AI",
+  "voice_dir": "calm/vpn_split",
+  "stress_passive": 0.05,
+  "overtime_stress": 0.36,
+  "sop": {
+    "kb_id": "NW-KB-NET-09",
+    "title": "VPN up, one VLAN missing",
+    "lines": [
+      "Connected plus a loading portal means the password worked.",
+      "Root cause to pick: the new profile dropped the finance VLAN.",
+      "Then, in order:",
+      "1. Confirm the finance network is supposed to be in the profile.",
+      "2. Reimport the current profile.",
+      "3. Open the finance share once before you close."
+    ],
+    "warn": "Resetting the password does not add a route."
+  },
+  "grade_roast": {
+    "S": "Lead: Clean ticket. The caller sounded like a person at the end. Rare.",
+    "A": "Lead: Solid close. QA would sign this without a meeting.",
+    "B": "Lead: It got fixed. The path there was a little scenic.",
+    "C": "Lead: Closed, with notes. Several notes.",
+    "D": "Lead: We survived. The runbook did not."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hi. VPN says connected after the profile update, and the finance share still times out. The public portal opens, so I don't think you want my password.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "Not the name on the ticket. I'm Lee.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Lee Okada. Yes. The ten-dot-four network is the one that vanished.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 11
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Good. Let's treat it like a profile, not a password.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "That's a sharp way to start a routing problem.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "The tunnel is up, the portal loads, and only the finance VLAN fails after today's profile push.",
+    "choices": [
+      {
+        "id": "split",
+        "text": "The updated profile omitted the finance VLAN. Split tunnel is incomplete.",
+        "vague": "Something about the tunnel routes",
+        "correct": true,
+        "reply": "Missing route. The new profile connected and forgot ten-dot-four. That tracks.",
+        "line_id": "diagnose_split",
+        "stress": 0
+      },
+      {
+        "id": "password",
+        "text": "The VPN password is stale. Reset it and reconnect.",
+        "vague": "Something about the VPN password",
+        "correct": false,
+        "reply": "It already says connected. A new password won't invent a route.",
+        "line_id": "diagnose_password",
+        "stress": 10
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "Follow the KB in order. A password reset leaves the route missing.",
+    "steps": [
+      {
+        "id": "vlan",
+        "text": "Confirm the ticket profile should include the finance VLAN."
+      },
+      {
+        "id": "reimport",
+        "text": "Reimport the current Northwave profile over the incomplete one."
+      },
+      {
+        "id": "share",
+        "text": "Reconnect and have Lee open the finance share once."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "The share opened. I'll tell the other two on the new profile to call if theirs didn't.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to network",
+    "correct": false,
+    "reply": "Network can have the pattern later. I needed the route reimported.",
+    "line_id": "escalate",
+    "stress": 7
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thank you. I'll note which profile still has the VLAN.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. Back to the close.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "Fine. Send the notes. I have numbers waiting.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "I can hold. The share will still be timing out when you come back.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0222",
+  "profile": {
+    "title": "Accounting systems",
+    "site": "Floor 2, accounting",
+    "account": "lokada"
+  },
+  "vip": false,
+  "patience": {
+    "max": 90,
+    "drain": 0.504,
+    "hold_mult": 2.0,
+    "slow_after": 18,
+    "slow_mult": 1.65,
+    "irrelevant_hit": 14,
+    "snap_stress": 8,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "The laptop is fine. Wi-Fi is fine. Please stop looking at the laptop and look at the tunnel.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "VPN says Connected. The finance share times out. The public portal still loads.",
+        "line_id": "q_error",
+        "clue": "Tunnel is up and the portal loads. Only the finance share dies.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "After this morning's profile update. Yesterday the share opened on the first try.",
+        "line_id": "q_when",
+        "clue": "Broke on today's profile push.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "The new profile connected faster and then forgot the finance network. Ten dot four, if that helps.",
+        "line_id": "q_changed",
+        "clue": "New profile is missing the finance VLAN. Not a password problem.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "Two people in accounting with the same updated profile. Everyone on the old profile is fine.",
+        "line_id": "q_others",
+        "clue": "Same new profile, same failure. Old profile still works.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "The tunnel still says connected. The share still doesn't open."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Accounting closes the books today. Silence is expensive."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "Hanging up. I'll walk the file over on a laptop that still has the old profile."
+    }
+  ]
+}

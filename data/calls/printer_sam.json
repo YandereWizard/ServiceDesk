@@ -66,7 +66,8 @@
         "correct": true,
         "reply": "A stuck job at the head of the queue. I can see it blinking, so that tracks.",
         "line_id": "diagnose_queue",
-        "stress": 0
+        "stress": 0,
+        "vague": "Something in the print queue"
       },
       {
         "id": "hardware",
@@ -74,7 +75,8 @@
         "correct": false,
         "reply": "The printer is on, and the next tray over works. I don't think the unit is dead.",
         "line_id": "diagnose_hardware",
-        "stress": 8
+        "stress": 8,
+        "vague": "Something wrong with the printer itself"
       }
     ]
   },
@@ -137,5 +139,141 @@
     "patience": 26,
     "drain": 0.7,
     "snap_stress": 8
-  }
+  },
+  "phone": "555-0118",
+  "profile": {
+    "title": "Staff accountant",
+    "site": "Floor 2, finance row",
+    "account": "sokonkwo"
+  },
+  "vip": false,
+  "patience": {
+    "max": 110,
+    "drain": 0.45,
+    "hold_mult": 2.0,
+    "slow_after": 18,
+    "slow_mult": 1.65,
+    "irrelevant_hit": 12,
+    "snap_stress": 6,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "I'm calling from my laptop. I don't know why the model matters.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "No error on my screen. The job sits at the top of the queue and nothing comes out.",
+        "line_id": "q_error",
+        "clue": "No client error. One job is stuck at the head of the queue.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "Since the first invoice this morning. Everything after it is waiting behind that job.",
+        "line_id": "q_when",
+        "clue": "Started with the first job today. Later jobs are queued behind it.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "Nothing on my side. Finance printed fine yesterday on the same queue.",
+        "line_id": "q_changed",
+        "clue": "No local change. Same queue as yesterday.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "Yes. Two other people in finance are stuck behind the same job.",
+        "line_id": "q_others",
+        "clue": "Other people on this queue are stuck too. Not a single dead printer.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "Take the time you need. The invoices cannot."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Checking in. The queue has not moved."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'm going to hang up and carry the invoice upstairs."
+    }
+  ]
 }

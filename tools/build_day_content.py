@@ -1063,6 +1063,10 @@ def main() -> None:
         },
     )
     print(f"Wrote {len(calls)} calls, {len(manifest_lines)} voice lines, Monday queue {len(monday)}")
+    # Intake, patience, caller-id fields, and Tuesday live in week_content so a
+    # regen of the Monday scripts does not strip them.
+    import week_content
+    week_content.apply()
 
 
 if __name__ == "__main__":

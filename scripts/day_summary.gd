@@ -109,7 +109,7 @@ func setup(payload: Dictionary) -> void:
 		if shifts * total < left:
 			shifts += 1
 	var goal_line := Label.new()
-	goal_line.text = "%s of %s retired (%.4f%%). At today's rate, about %d more Mondays." % [
+	goal_line.text = "%s of %s retired (%.4f%%). At today's rate, about %d more shifts." % [
 		GameState.money(bank),
 		GameState.money(goal),
 		pct,

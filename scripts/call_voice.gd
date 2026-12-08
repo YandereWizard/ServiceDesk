@@ -19,7 +19,7 @@ var _os_tts_started: bool = false
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
-	_player.bus = "Master"
+	_player.bus = "Voice"
 	add_child(_player)
 	_player.finished.connect(_on_stream_finished)
 	# OS TTS end-callback differs by platform; we don't block the loop on it.

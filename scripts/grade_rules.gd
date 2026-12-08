@@ -36,11 +36,56 @@ static func bonus_for_letter(letter: String) -> int:
 
 static func normalize_name(raw: String) -> String:
 	var t := raw.strip_edges().to_lower()
-	t = t.replace(".", "")
-	t = t.replace(",", "")
+	var marks: Array = [".", ",", "!", "?", ";", ":", "\"", "'", "-"]
+	for mark in marks:
+		t = t.replace(str(mark), "")
 	while t.find("  ") >= 0:
 		t = t.replace("  ", " ")
 	return t
+
+
+## Case and punctuation are ignored. A small edit distance still counts,
+## so a mumbled or mistyped letter does not fail a name the player clearly has.
+static func names_match(typed: String, expected: String) -> bool:
+	var a := normalize_name(typed)
+	var b := normalize_name(expected)
+	if a == "" or b == "":
+		return false
+	if a == b:
+		return true
+	var dist := _levenshtein(a, b)
+	var limit := 1
+	if b.length() >= 12:
+		limit = 2
+	return dist <= limit
+
+
+static func _levenshtein(a: String, b: String) -> int:
+	var n := a.length()
+	var m := b.length()
+	if n == 0:
+		return m
+	if m == 0:
+		return n
+	var prev: Array = []
+	prev.resize(m + 1)
+	for j in range(m + 1):
+		prev[j] = j
+	for i in range(n):
+		var cur: Array = []
+		cur.resize(m + 1)
+		cur[0] = i + 1
+		var ca := a.substr(i, 1)
+		for j in range(m):
+			var cost := 0
+			if ca != b.substr(j, 1):
+				cost = 1
+			var delete_cost := int(prev[j + 1]) + 1
+			var insert_cost := int(cur[j]) + 1
+			var swap_cost := int(prev[j]) + cost
+			cur[j + 1] = mini(delete_cost, mini(insert_cost, swap_cost))
+		prev = cur
+	return int(prev[m])
 
 
 static func score_greeting(text: String) -> Dictionary:
@@ -131,6 +176,23 @@ static func speed_result(elapsed: float, target: float) -> Dictionary:
 	return {"score": score, "note": note}
 
 
+static func info_result(relevant: int, irrelevant: int, need: int, skipped: bool) -> Dictionary:
+	if skipped:
+		return {"score": 0.0, "note": "Name was never verified, so intake was skipped."}
+	if need <= 0:
+		return {"score": 100.0, "note": "No intake on this ticket."}
+	var ratio := clampf(float(relevant) / float(need), 0.0, 1.0)
+	var score := clampf(ratio * 100.0 - float(irrelevant) * 8.0, 0.0, 100.0)
+	var note := "Partial intake. The cause list stayed vague."
+	if relevant >= need and irrelevant == 0:
+		note = "Enough relevant detail, and no wasted questions."
+	elif relevant >= need:
+		note = "The cause list unlocked, after a question that didn't help."
+	elif relevant == 0:
+		note = "You diagnosed without asking."
+	return {"score": score, "note": note}
+
+
 static func tone_result(tone_score: float, greet_rude: bool) -> Dictionary:
 	var score := clampf(tone_score, 0.0, 100.0)
 	var note := "Professional close."
@@ -148,7 +210,36 @@ static func tone_result(tone_score: float, greet_rude: bool) -> Dictionary:
 	return {"score": score, "note": note}
 
 
+static func hangup_grade(call: Dictionary, elapsed: float) -> Dictionary:
+	var reasons: Array = [
+		"Greeting — the call ended before QA could use it.",
+		"Verification — patience hit zero.",
+		"Intake — unfinished.",
+		"Fix — no close. The caller hung up.",
+		"Speed — %s on the line before they left." % _clock(elapsed),
+		"Tone — they ran out of patience.",
+	]
+	var roasts: Dictionary = call.get("grade_roast", {})
+	return {
+		"call_id": str(call.get("id", "")),
+		"title": str(call.get("title", "")),
+		"ticket_id": str(call.get("ticket_id", "")),
+		"caller_name": str(call.get("caller_name", "")),
+		"percent": 20.0,
+		"letter": "D",
+		"points": 20,
+		"bonus": BONUS_D,
+		"hung_up": true,
+		"breakdown": {"greeting": 0.0, "name": 0.0, "info": 0.0, "fix": 0.0, "speed": 20.0, "tone": 0.0},
+		"reasons": reasons,
+		"elapsed": elapsed,
+		"roast": str(roasts.get("D", "Lead: They hung up. The ticket is a miss.")),
+	}
+
+
 static func compose(call: Dictionary, state: Dictionary) -> Dictionary:
+	if bool(state.get("hung_up", false)):
+		return hangup_grade(call, float(state.get("elapsed", 0.0)))
 	var greet_score := float(state.get("greet_score", 0.0))
 	var greet_note := str(state.get("greet_note", ""))
 	var greet_rude := bool(state.get("greet_rude", false))
@@ -160,23 +251,52 @@ static func compose(call: Dictionary, state: Dictionary) -> Dictionary:
 		int(state.get("order_errors", 0))
 	)
 	var speed_pack: Dictionary = speed_result(float(state.get("elapsed", 0.0)), float(call.get("target_seconds", 90)))
-	var tone_pack: Dictionary = tone_result(float(state.get("tone_score", 70.0)), greet_rude)
-	var total := (
-		greet_score * 0.15
-		+ float(name_pack.get("score", 0.0)) * 0.15
-		+ float(fix_pack.get("score", 0.0)) * 0.40
-		+ float(speed_pack.get("score", 0.0)) * 0.15
-		+ float(tone_pack.get("score", 0.0)) * 0.15
+	var tone_raw := float(state.get("tone_score", 70.0))
+	if state.has("patience_ratio"):
+		var patience_pct := clampf(float(state.get("patience_ratio", 1.0)), 0.0, 1.0) * 100.0
+		tone_raw = tone_raw * 0.8 + patience_pct * 0.2
+	var tone_pack: Dictionary = tone_result(tone_raw, greet_rude)
+	var tracked := bool(state.get("info_tracked", false))
+	var info_pack: Dictionary = info_result(
+		int(state.get("info_relevant", 0)),
+		int(state.get("info_irrelevant", 0)),
+		int(state.get("info_need", 3)),
+		bool(state.get("info_skipped", false))
 	)
+	var info_score := float(info_pack.get("score", 100.0))
+	var name_score := float(name_pack.get("score", 0.0))
+	var fix_score := float(fix_pack.get("score", 0.0))
+	var speed_score := float(speed_pack.get("score", 0.0))
+	var tone_score := float(tone_pack.get("score", 0.0))
+	var total := 0.0
+	if tracked:
+		total = (
+			greet_score * 0.13
+			+ name_score * 0.13
+			+ info_score * 0.12
+			+ fix_score * 0.37
+			+ speed_score * 0.12
+			+ tone_score * 0.13
+		)
+	else:
+		total = (
+			greet_score * 0.15
+			+ name_score * 0.15
+			+ fix_score * 0.40
+			+ speed_score * 0.15
+			+ tone_score * 0.15
+		)
 	var letter := letter_for_percent(total)
 	var roasts: Dictionary = call.get("grade_roast", {})
 	var reasons: Array = [
 		"Greeting %d%% — %s" % [int(round(greet_score)), greet_note],
-		"Verification %d%% — %s" % [int(round(float(name_pack.get("score", 0.0)))), str(name_pack.get("note", ""))],
-		"Fix %d%% — %s" % [int(round(float(fix_pack.get("score", 0.0)))), str(fix_pack.get("note", ""))],
-		"Speed %d%% — %s" % [int(round(float(speed_pack.get("score", 0.0)))), str(speed_pack.get("note", ""))],
-		"Tone %d%% — %s" % [int(round(float(tone_pack.get("score", 0.0)))), str(tone_pack.get("note", ""))],
+		"Verification %d%% — %s" % [int(round(name_score)), str(name_pack.get("note", ""))],
+		"Fix %d%% — %s" % [int(round(fix_score)), str(fix_pack.get("note", ""))],
+		"Speed %d%% — %s" % [int(round(speed_score)), str(speed_pack.get("note", ""))],
+		"Tone %d%% — %s" % [int(round(tone_score)), str(tone_pack.get("note", ""))],
 	]
+	if tracked:
+		reasons.insert(2, "Intake %d%% — %s" % [int(round(info_score)), str(info_pack.get("note", ""))])
 	return {
 		"call_id": str(call.get("id", "")),
 		"title": str(call.get("title", "")),

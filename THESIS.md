@@ -2,7 +2,7 @@
 
 This file is the design reference for Service Desk. Feature work, balance changes, and content plans follow it. If a change needs a new rule, update this file in the same pull request. [PLAYTEST.md](PLAYTEST.md) is how to run the current build. This file is what the game is for.
 
-The playable build on main is milestone 1: one Monday on Northwave Floor 2 (`0.4.0-monday`). Later milestones in this file are still ahead of that slice. Where Monday and a pillar disagree, the pillar stays the target until this file changes. Numbers Monday already ships are recorded in the table below; they are the current slice, and the open questions say which of them are still a tune.
+The playable build is milestone 1 extended through Tuesday (`0.5.0-week`): Monday and one harder morning on Northwave Floor 2. Later milestones in this file are still ahead of that slice. Where the shipping slice and a pillar disagree, the pillar stays the target until this file changes. Numbers the slice already ships are recorded in the table below; they are the current slice, and the open questions say which of them are still a tune.
 
 Designer: Phillip.
 
@@ -116,25 +116,27 @@ One complete IT help desk workday, about 12 minutes. All player input is typed. 
 
 ### What main ships now
 
-Monday is on main (`0.4.0-monday`). This is the current slice. Later milestones below are still ahead of it.
+The current slice is `0.5.0-week` (Monday plus Tuesday). Later milestones below are still ahead of it.
 
-| Area | Monday on main | Still ahead of this slice |
+| Area | Shipping slice | Still ahead of this slice |
 |------|----------------|---------------------------|
-| Calls | Floor 2, one Monday, eight calls: Morgan (password), Sam (printer), Jordan (printer), Alex (VPN), Casey (software), Priya (password), Riley (VPN), Harper (outage, "nothing works", high stress). Devon (software) and Quinn (outage) are authored and benched in `data/shift_monday.json`, not on the headset. | More days, promotions, other floors |
-| Flow | Accept or decline, type a greeting, type the name, diagnose from the KB, resolve in order or escalate, pick a close, then an S–D card | Speech for the greeting and the procedure steps |
-| Grade | S–D. Weights: greeting 15, verification 15, fix 40, speed 15, tone 15. Cutoffs: S at 94, A at 84, B at 72, C at 60, otherwise D. Nothing below D. The card lists a reason per axis. Bonuses: S $72, A $48, B $28, C $12, D $0. | Whether this table survives the $3M tune (see Open questions) |
-| Stress | Starts at 16. At 100 the death screen says you died at the desk and restarts this morning. Days already clocked out stay in the bank. The failed morning is not paid. | Hardcore, where death ends the run |
-| Pay | $186 base plus the per-call bonus. Payday shows base, bonuses, the bank, and how many Mondays like this one sit between the player and $3M. The bank writes on clock-out to `user://career.cfg`. Eight S grades pay $186 + $576 = $762, not the ~$150,000 pacing average. | Investing, gambling, and a pay tune that can actually reach $3M in about 20 days |
-| Relief | One low-risk game: sort a side-queue card into Spam / To-do / Escalate while the caller is on hold. A right bin eases stress by 1.2. A wrong bin adds 2. The call clock keeps running, so hold time costs the speed grade. Patience drains (faster on angry callers); emptying it adds stress. The sorter sits on the desk, and moves under the KB on the second window when that window is open. The SOP stays visible. There is no "getting caught." | Medium- and high-risk games, and a catch penalty |
-| Voice | Baked espeak-ng placeholders for three personalities (calm, anxious, angry) across issue types, at `audio/calls/<personality>/<issue>/`. Mood is a field on the call; it does not get its own audio folder (Harper and Quinn share `angry/outage`). Morgan's password lines still live in `audio/calls/password_purge/`, including `ring_intro`. No live TTS. | A commercial-use license check, quality VO, and speech recognition |
-| Input | Greeting, name, and close are typed. A greeting with a hello and an offer to help is a full mark (`Hi, how can I help?`). The name check ignores case and punctuation. Two misses and the call continues unverified. Mic push-to-talk records and does not recognize speech. | Offline speech. Names stay typed. |
-| Camera | Optional webcam preview. The shift runs with it off. | Not a pillar |
+| Calls | Floor 2. Monday, eight calls: Morgan (password), Sam (printer), Jordan (printer), Alex (VPN), Casey (software), Priya (password), Riley (VPN), Harper (outage). Devon and Quinn stay on the Monday bench. Tuesday, eight harder calls: Nora (email), Ines (printer), Lee (VPN), Avery (password), Remy (software), Omar (wifi), Chris (VIP badge), Sloane (fileshare). The HUD shows the day. Past Tuesday the schedule repeats Tuesday. | More days, promotions, other floors |
+| Flow | Ring until accept or decline. Greeting. Name (identity stays hidden until it matches). Three useful questions unlock the real causes. Diagnose, resolve in order or escalate, close, then an S–D card. A 15-second break (Ready skips it) before the next ring. | Speech that is bundled, so it works with no extra install |
+| Identity | Portrait is a question mark. Issue, account, and the real SOP stay hidden until the typed or spoken name matches. `caller_id_percent` is 0 in both shift files. A settings override can show a number and a likely name on that fraction of calls. The player still types the name to confirm. | A non-zero default percent |
+| Grade | S–D. Once intake is tracked: greeting 13, verification 13, intake 12, fix 37, speed 12, tone 13. Cutoffs: S at 94, A at 84, B at 72, C at 60, otherwise D. Nothing below D. Patience left is 20% of the tone score. A hang-up is a D and pays $0. Bonuses: S $72, A $48, B $28, C $12, D $0. | Whether this table survives the $3M tune (see Open questions) |
+| Stress | Monday starts at 16. Tuesday starts at 20. At 100 the death screen says you died at the desk and restarts **that** morning. Days already clocked out stay in the bank. The failed morning is not paid. The between-call break eases stress by 0.35 per second. | Hardcore, where death ends the run |
+| Patience | A bar on the ticket. Calm waits longest, then anxious, then angry; the VIP is shorter, and Tuesday is shorter than Monday. Hold, a long idle, and an irrelevant question drain it faster. Crossing a threshold plays an impatience line and adds stress. At 0 the caller hangs up. | A locked table for every later day |
+| Pay | $186 base plus the per-call bonus, both days. Payday shows base, bonuses, the bank, and how many shifts like this one sit between the player and $3M. Clock-out writes `user://career.cfg` (bank, days finished, day index, calls taken, stress deaths). Eight S grades pay $186 + $576 = $762, not the ~$150,000 pacing average. | Investing, gambling, and a pay tune that can actually reach $3M in about 20 days |
+| Relief | One low-risk game: sort a side-queue card into Spam / To-do / Escalate while the caller is on hold. A right bin eases stress by 1.2. A wrong bin adds 2. The call clock keeps running, so hold time costs the speed grade. Hold music loops on the Music bus until the sorter ends. The sorter sits on the desk, and moves under the KB on the second window when that window is open. The SOP stays visible once intake has unlocked it. There is no "getting caught." | Medium- and high-risk games, and a catch penalty |
+| Audio | Ring (`audio/sfx/ring.wav`) loops on the Ring bus until accept or decline. Hold music (`audio/sfx/hold_music.wav`) loops while the sorter is up. Both are original synthesis, public domain (CC0). See `data/audio/CREDITS.md`. | — |
+| Voice | Baked espeak-ng placeholders for three personalities across issue types, including Tuesday's new types and the intake / impatience lines, at `audio/calls/<voice_dir>/<line_id>.ogg`. Harper and Quinn still share `angry/outage`, so those spoken lines match. Morgan's password lines still live in `audio/calls/password_purge/`. | A commercial-use license check and quality VO |
+| Input | Greeting, name, questions, and close can be typed. Hold **V** (or Space when a field is not focused) records from the selected mic. `tools/stt_helper.py` fills the field if Vosk or whisper.cpp is installed; otherwise it reports unavailable and typing continues. Windows launches it with `py -3`, then `python`, then `python3` (Linux and macOS: `python3`, then `python`). Settings can store an interpreter path, and shows whether Python and a model were found. A spoken name matches if case, punctuation, and a small edit distance line up. The player confirms before the line is sent. Settings (title or Esc) pick the input device, show a live meter, and set master / ring / music / voice. Saved in `user://settings.cfg`. `audio/driver/enable_input` is on. | A model shipped with the game, so speech works on a fresh install |
 
 ## Later milestones
 
 Each one extends the first playable and still follows the pillars.
 
-1. **Speech recognition.** Offline checks for greeting and procedure phrases. Names stay typed. The type-only path stays.
+1. **Speech recognition, finished.** The desk already records and calls a local helper. What is left is a model in the repo (or a documented install that playtesters actually have) and phrase checks on the procedure steps. Typing stays.
 2. **Medium- and high-risk relief games** on the second monitor, with the same rule: wins ease stress slowly, losses hurt, and the cost (time, getting caught) keeps them from being spammed.
 3. **Fake investing and fake gambling.** In-game currency only. No real-money purchases. No loot boxes. Ship with the Simulated Gambling descriptor.
 4. **The full run.** About 20 days, about four hours, aimed at $3M. Tune pay, bonuses, and returns so a full run can get there.
@@ -154,7 +156,7 @@ Unset on purpose. A feature pull request should leave these alone, or close one 
 
 ### Failure and checkpoints
 
-- Monday starts each morning at 16. Later days may start somewhere else.
+- Monday starts at 16. Tuesday starts at 20. Later days may start somewhere else.
 - How much stress each event adds across the full game. Monday has local values in the call JSON and the desk (wrong name, wrong diagnose, wrong step order, decline, hold snap, a bad sort). Getting caught does not exist yet. Those local values are the slice, not a locked table for later days.
 - Settled for the default mode: at 100 you die at the desk and restart that morning. Hardcore is still later.
 
@@ -162,15 +164,18 @@ Unset on purpose. A feature pull request should leave these alone, or close one 
 
 - Who catches a player on a relief game (a lead, monitoring software, the caller hearing it), how often that happens at each risk tier, and the penalty (stress, a lost bonus, a strike, or worse). Monday has no catch.
 - Whether the low-risk sorter can be caught, or only the medium- and high-risk games.
-- Settled for Monday: hold time counts against the speed grade, because the call clock keeps running. Patience is per call (Morgan waits longer; Harper's drain is faster). Emptying it adds stress.
+- Settled for this slice: hold time counts against the speed grade, because the call clock keeps running. Patience is a visible bar with a per-caller rate (calm, anxious, angry, VIP, and a Tuesday cut). Hold, idle, and a useless question drain it faster. Emptying it hangs the caller up, grades the call D, and adds stress. Impatience lines add a little stress on the way down.
 - Settled for Monday: the sorter does not cover the SOP. On the second window it sits under the ticket mirror and the KB, so the fix stays on screen. Whether a later game should hide the SOP is still open.
 
 ### Calls and grades
 
-- Settled for Monday: eight calls, the five types, with repeats, Harper last. Devon and Quinn stay on the bench. Later days can use a different queue.
-- Monday's weights are greeting 15, verification 15, fix 40, speed 15, tone 15. Cutoffs are S 94, A 84, B 72, C 60, otherwise D. Nothing scores below D. Whether tuning moves these is open; the $762 perfect day is the pressure on them.
+- Settled for Monday: eight calls, the five types, with repeats, Harper last. Devon and Quinn stay on the bench.
+- Settled for Tuesday: eight calls, lower patience, one VIP (Chris, badge), and four types Monday did not have (email, wifi, badge, fileshare). Sloane's fileshare is the escalate trap. Pay stays $186. After Tuesday the schedule repeats that file. More days can still use a different queue.
+- The untracked five-axis weights (greeting 15, verification 15, fix 40, speed 15, tone 15) remain for a call that never entered intake. The desk always tracks intake, so a played call uses greeting 13, verification 13, intake 12, fix 37, speed 12, tone 13. Cutoffs are S 94, A 84, B 72, C 60, otherwise D. Nothing scores below D. Whether tuning moves these is open; the $762 perfect day is the pressure on them.
+- Settled: three relevant answers unlock the real causes. Fewer, and the buttons stay vague. An irrelevant question costs patience (and a little stress) and lowers the intake score. Two failed name checks skip intake and score it at 0.
 - Settled for typed input: greeting is a keyword check (a hello plus an offer to help is full marks; a bare hello is partial; rudeness costs stress and drags tone). Tone is the closing line the player picks.
-- Monday's name check ignores case and punctuation. Two misses and the call continues unverified. Nicknames versus the legal name are still open.
+- The name check ignores case and punctuation, and allows a small edit distance (one character, or two when the name is long). A first name alone does not pass. Two misses and the call continues unverified. Nicknames versus the legal name are still open.
+- Settled: after a grade that is not the last call, the desk waits 15 seconds. Stress eases by 0.35 per second. Ready skips the wait. The last call goes straight to payday.
 - Settled for this queue: Harper's outage is a correct escalate (the checklist is a trap). Escalating a call the SOP can fix is a weaker grade. Future call types still need the same call-by-call rule.
 
 ### Relief
@@ -190,7 +195,7 @@ Unset on purpose. A feature pull request should leave these alone, or close one 
 
 - Monday's bake is three personalities (calm, anxious, angry) times issue type, as espeak-ng placeholders. Mood is stored on the caller and does not get its own lines, so Harper and Quinn share `angry/outage`, and Morgan's password lines stay in `audio/calls/password_purge/`. Whether mood should multiply the matrix is still open.
 - Which bake tool is allowed for a commercial release. The repo can bake with espeak-ng, Piper, ElevenLabs, or OpenAI. This document does not clear any of them for ship. Playback of baked files is the runtime path.
-- Speech milestone: which phrases must match, how close a match must be, and how the type-only path is offered when there is no mic or the player turns speech off.
+- Speech: push-to-talk and `tools/stt_helper.py` are in. Vosk (`VOSK_MODEL` or `tools/models/vosk-model-small-en-us-0.15`) and whisper.cpp (`WHISPER_MODEL`) are the two offline backends. Neither model ships in the repo, so a fresh clone reports speech unavailable and the player types. Which phrases must match on the procedure steps, and whether a model is vendored, are still open. Typing stays available either way. The transcript fills the field and does not auto-send.
 
 ### Progression and modes
 

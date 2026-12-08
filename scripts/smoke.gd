@@ -9,13 +9,27 @@ func _ready() -> void:
 
 func _run() -> void:
 	var errors := 0
+	var snap_bank := GameState.bank
+	var snap_days := GameState.days_completed
+	var snap_index := GameState.day_index
+	var snap_calls := GameState.calls_taken
+	var snap_deaths := GameState.stress_deaths
 	errors += _test_rules()
 	errors += _test_files()
 	errors += _test_voice_guard()
 	errors += _test_hold()
 	errors += await _test_perfect_call("res://data/calls/password_purge.json", "Morgan Ellery", false)
 	errors += await _test_perfect_call("res://data/calls/outage_harper.json", "Harper Quinn", true)
+	errors += await _test_perfect_call("res://data/calls/email_nora.json", "Nora Patel", false)
+	errors += await _test_break()
+	errors += _test_stt()
 	errors += _test_economy()
+	GameState.bank = snap_bank
+	GameState.days_completed = snap_days
+	GameState.day_index = snap_index
+	GameState.calls_taken = snap_calls
+	GameState.stress_deaths = snap_deaths
+	GameState.save_career()
 	print("SMOKE_ERRORS %d" % errors)
 	# The audio server drops the last clips a few frames after the player stops.
 	for _i in 8:
@@ -49,6 +63,26 @@ func _test_rules() -> int:
 	if GradeRules.normalize_name("  Morgan Ellery. ") != "morgan ellery":
 		push_error("name normalize failed")
 		return 1
+	if not GradeRules.names_match("morgan ellry", "Morgan Ellery"):
+		push_error("fuzzy name should allow one missing letter")
+		return 1
+	if GradeRules.names_match("Sam Okonkwo", "Morgan Ellery"):
+		push_error("fuzzy name matched a different person")
+		return 1
+	var full_info: Dictionary = GradeRules.info_result(3, 0, 3, false)
+	if float(full_info.get("score", 0.0)) < 99.0:
+		push_error("full intake should score 100")
+		return 1
+	var skipped: Dictionary = GradeRules.info_result(0, 0, 3, true)
+	if float(skipped.get("score", 1.0)) > 0.0:
+		push_error("skipped intake should score 0")
+		return 1
+	if not CallSession.preidentified(100.0, 0.2):
+		push_error("100 percent caller id should always show")
+		return 1
+	if CallSession.preidentified(0.0, 0.0):
+		push_error("0 percent caller id must stay hidden")
+		return 1
 	var perfect: Dictionary = GradeRules.compose({"target_seconds": 90, "grade_roast": {"S": "ok"}, "id": "t", "title": "T"}, {
 		"greet_score": 100, "greet_note": "Hello plus an offer to help.", "greet_rude": false,
 		"name_ok": true, "name_attempts": 0, "diagnose_correct": true, "resolve_ok": true,
@@ -70,6 +104,23 @@ func _test_files() -> int:
 	if calls.size() != 8:
 		push_error("Monday queue should be 8 calls")
 		return 1
+	if float(shift.get("caller_id_percent", -1)) != 0.0:
+		push_error("Monday caller id percent should stay 0")
+		return 1
+	var tuesday: Dictionary = CallData.read_json("res://data/shift_tuesday.json")
+	var tue_calls: Array = tuesday.get("calls", [])
+	if tue_calls.size() != 8:
+		push_error("Tuesday queue should be 8 calls")
+		return 1
+	if float(tuesday.get("caller_id_percent", -1)) != 0.0:
+		push_error("Tuesday caller id percent should stay 0")
+		return 1
+	if not FileAccess.file_exists("res://audio/sfx/ring.wav"):
+		push_error("ring bed missing")
+		return 1
+	if not FileAccess.file_exists("res://audio/sfx/hold_music.wav"):
+		push_error("hold music missing")
+		return 1
 	var manifest: Dictionary = CallData.read_json("res://data/voice/manifest.json")
 	var lines: Array = manifest.get("lines", [])
 	var index := {}
@@ -82,14 +133,38 @@ func _test_files() -> int:
 	var all_paths: Array = []
 	all_paths.append_array(calls)
 	all_paths.append_array(shift.get("bench", []))
+	all_paths.append_array(tue_calls)
+	var saw_vip := false
+	var monday_patience := 0.0
 	for path in all_paths:
 		var call: Dictionary = CallData.read_json(str(path))
 		if call.is_empty():
 			push_error("missing %s" % str(path))
 			return 1
-		for key in ["caller_name", "personality", "call_type", "voice_dir", "sop", "ring", "greet", "diagnose", "resolve", "close"]:
+		for key in ["caller_name", "personality", "call_type", "voice_dir", "sop", "ring", "greet", "diagnose", "resolve", "close", "intake", "patience", "phone", "profile"]:
 			if not call.has(key):
 				push_error("%s missing %s" % [str(path), key])
+				return 1
+		var intake: Dictionary = call.get("intake", {})
+		var questions: Array = intake.get("questions", [])
+		if questions.size() < 5:
+			push_error("%s needs five intake questions" % str(path))
+			return 1
+		var relevant := 0
+		for question in questions:
+			if typeof(question) == TYPE_DICTIONARY and bool((question as Dictionary).get("relevant", false)):
+				relevant += 1
+		if relevant < int(intake.get("need", 3)):
+			push_error("%s intake cannot unlock" % str(path))
+			return 1
+		if bool(call.get("vip", false)):
+			saw_vip = true
+		if str(path).find("password_purge") >= 0:
+			monday_patience = float((call.get("patience", {}) as Dictionary).get("max", 0))
+		if str(path).find("shift_tuesday") >= 0 or str(path).find("email_nora") >= 0:
+			var tue_max := float((call.get("patience", {}) as Dictionary).get("max", 999))
+			if monday_patience > 0.0 and tue_max >= monday_patience:
+				push_error("Tuesday patience should be lower than Morgan's")
 				return 1
 		var ctype := str(call.get("call_type", ""))
 		types[ctype] = int(types.get(ctype, 0)) + 1
@@ -105,6 +180,9 @@ func _test_files() -> int:
 		return 1
 	if str(morgan.get("voice_dir", "")) != "password_purge":
 		push_error("Morgan voice_dir moved")
+		return 1
+	if not saw_vip:
+		push_error("Tuesday should include a VIP")
 		return 1
 	return 0
 
@@ -136,6 +214,14 @@ func _lines_match(call: Dictionary, index: Dictionary) -> bool:
 			pairs.append([str(c2.get("line_id", "")), str(c2.get("reply", ""))])
 	var hold: Dictionary = call.get("hold", {})
 	pairs.append([str(hold.get("line_id", "")), str(hold.get("text", ""))])
+	for question in call.get("intake", {}).get("questions", []):
+		if typeof(question) == TYPE_DICTIONARY:
+			var q: Dictionary = question
+			pairs.append([str(q.get("line_id", "")), str(q.get("answer", ""))])
+	for beat in call.get("impatience", []):
+		if typeof(beat) == TYPE_DICTIONARY:
+			var b: Dictionary = beat
+			pairs.append([str(b.get("line_id", "")), str(b.get("text", ""))])
 	for pair in pairs:
 		var lid := str(pair[0])
 		var text := str(pair[1])
@@ -202,11 +288,35 @@ func _test_perfect_call(path: String, caller: String, escalate: bool) -> int:
 	desk._on_greet_submit()
 	if not await _wait_phase(desk, DeskHud.Phase.NAME_CHECK):
 		return _fail(desk, "name phase")
+	if desk._identity_open:
+		return _fail(desk, "identity opened before the name")
 	desk._name_edit.text = caller
 	desk._on_name_submit()
+	if not await _wait_phase(desk, DeskHud.Phase.INTAKE):
+		return _fail(desk, "intake phase")
+	if not desk._identity_open:
+		return _fail(desk, "identity stayed hidden after the name")
+	var call: Dictionary = CallData.read_json(path)
+	var intake: Dictionary = call.get("intake", {})
+	var need := int(intake.get("need", 3))
+	var got := 0
+	for question in intake.get("questions", []):
+		if got >= need:
+			break
+		if typeof(question) != TYPE_DICTIONARY:
+			continue
+		var q: Dictionary = question
+		if not bool(q.get("relevant", false)):
+			continue
+		desk._on_intake_question(q)
+		if not await _wait_idle(desk):
+			return _fail(desk, "intake question")
+		got += 1
+	if not desk._causes_unlocked:
+		return _fail(desk, "causes stayed locked")
+	desk._finish_intake()
 	if not await _wait_phase(desk, DeskHud.Phase.DIAGNOSE):
 		return _fail(desk, "diagnose phase")
-	var call: Dictionary = CallData.read_json(path)
 	var picked := false
 	for choice in call.get("diagnose", {}).get("choices", []):
 		if typeof(choice) != TYPE_DICTIONARY:
@@ -256,6 +366,75 @@ func _test_perfect_call(path: String, caller: String, escalate: bool) -> int:
 	return 0
 
 
+func _test_stt() -> int:
+	var win: Array = SpeechToText.interpreter_attempts("Windows", "")
+	if win.size() != 3:
+		push_error("Windows should try three interpreters")
+		return 1
+	if str((win[0] as Dictionary).get("program", "")) != "py":
+		push_error("Windows should try py -3 first")
+		return 1
+	var lead := SpeechToText._as_packed((win[0] as Dictionary).get("lead", PackedStringArray()))
+	if lead.size() != 1 or str(lead[0]) != "-3":
+		push_error("py launcher should pass -3")
+		return 1
+	if str((win[1] as Dictionary).get("program", "")) != "python":
+		push_error("Windows second try should be python")
+		return 1
+	if str((win[2] as Dictionary).get("program", "")) != "python3":
+		push_error("Windows third try should be python3")
+		return 1
+	var lin: Array = SpeechToText.interpreter_attempts("Linux", "")
+	if lin.size() != 2 or str((lin[0] as Dictionary).get("program", "")) != "python3":
+		push_error("Linux should try python3 first")
+		return 1
+	if str((lin[1] as Dictionary).get("program", "")) != "python":
+		push_error("Linux should fall back to python")
+		return 1
+	var mac: Array = SpeechToText.interpreter_attempts("macOS", "  /usr/bin/python3  ")
+	if str((mac[0] as Dictionary).get("program", "")) != "/usr/bin/python3":
+		push_error("interpreter override should win and be trimmed")
+		return 1
+	if mac.size() != 3:
+		push_error("override should still keep the OS fallbacks")
+		return 1
+	var spec: Dictionary = SpeechToText.launch_spec("Windows", "py", PackedStringArray([
+		"-3", "C:/Game/stt_helper.py", "C:/Users/A B/stt_last.wav",
+	]))
+	if str(spec.get("program", "")) != "cmd.exe":
+		push_error("Windows PATH names should launch through cmd.exe")
+		return 1
+	var spec_args := SpeechToText._as_packed(spec.get("args", PackedStringArray()))
+	if spec_args.size() != 4 or str(spec_args[2]) != "/c":
+		push_error("cmd launch should be /d /s /c")
+		return 1
+	var command := str(spec_args[3])
+	if command.find("py -3") != 0 or command.find("\"C:/Users/A B/stt_last.wav\"") < 0:
+		push_error("Windows command did not quote the user path: %s" % command)
+		return 1
+	var direct: Dictionary = SpeechToText.launch_spec("Linux", "python3", PackedStringArray(["helper.py"]))
+	if str(direct.get("program", "")) != "python3":
+		push_error("Linux should launch python3 directly")
+		return 1
+	var exe: Dictionary = SpeechToText.launch_spec("Windows", "C:/Python/python.exe", PackedStringArray(["helper.py"]))
+	if str(exe.get("program", "")) != "C:/Python/python.exe":
+		push_error("a full python.exe path should not go through cmd")
+		return 1
+	var clip := ProjectSettings.globalize_path(SpeechToText.CLIP_PATH)
+	if clip.find("stt_last.wav") < 0 or clip.begins_with("/tmp"):
+		push_error("speech clip must stay under user://, got %s" % clip)
+		return 1
+	var status: Dictionary = SpeechToText.describe(true)
+	if not bool(status.get("python", false)):
+		push_error("this machine should find a Python interpreter")
+		return 1
+	var line := str(status.get("line", ""))
+	if line.find("Python found") < 0 or line.find("Model") < 0:
+		push_error("voice status line missing: %s" % line)
+		return 1
+	return 0
+
+
 func _test_economy() -> int:
 	var bank_before := GameState.bank
 	GameState.begin_day({
@@ -296,6 +475,55 @@ func _test_economy() -> int:
 	GameState.days_completed = maxi(GameState.days_completed - 1, 0)
 	GameState.save_career()
 	return 0
+
+
+func _test_break() -> int:
+	GameState.begin_day({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+	})
+	var scene: PackedScene = load("res://scenes/desk_hud.tscn")
+	var desk: DeskHud = scene.instantiate() as DeskHud
+	if desk == null:
+		push_error("desk failed to instance for break")
+		return 1
+	desk.fast_timers = true
+	var hit := {"done": false}
+	desk.break_finished.connect(func() -> void: hit["done"] = true)
+	add_child(desk)
+	await get_tree().process_frame
+	var before := GameState.stress
+	desk.start_break()
+	var n := 0
+	while not bool(hit["done"]) and n < 20:
+		await get_tree().process_frame
+		n += 1
+		if not is_instance_valid(desk):
+			return 1
+	if not bool(hit["done"]):
+		return _fail(desk, "break did not finish")
+	if GameState.stress >= before:
+		push_error("break should ease stress")
+		desk.queue_free()
+		return 1
+	if desk._voice != null:
+		desk._voice.stop()
+	desk.queue_free()
+	await get_tree().process_frame
+	return 0
+
+
+func _wait_idle(desk: DeskHud) -> bool:
+	var n := 0
+	while is_instance_valid(desk) and desk._busy and n < 40:
+		await get_tree().process_frame
+		n += 1
+	if not is_instance_valid(desk) or desk._busy:
+		push_error("intake question stayed busy")
+		return false
+	return true
 
 
 func _wait_phase(desk: DeskHud, phase: int) -> bool:

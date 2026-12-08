@@ -36,8 +36,12 @@ static func issue_icon_rel(call_type: String) -> String:
 		return "icons/icon_vpn.png"
 	if call_type == "software":
 		return "icons/icon_software.png"
-	if call_type == "outage":
+	if call_type == "outage" or call_type == "badge":
 		return "icons/icon_angry.png"
+	if call_type == "email":
+		return "icons/icon_password.png"
+	if call_type == "wifi" or call_type == "fileshare":
+		return "icons/icon_vpn.png"
 	return ""
 
 

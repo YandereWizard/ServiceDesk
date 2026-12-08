@@ -15,6 +15,10 @@ const DEFAULT_GOAL := 3000000
 const SHIFT_START_MIN := 9 * 60
 const GAME_MIN_PER_SEC := 0.7
 const CAREER_PATH := "user://career.cfg"
+const SHIFT_ORDER := [
+	"res://data/shift_monday.json",
+	"res://data/shift_tuesday.json",
+]
 
 var stress: float = STRESS_START
 var score: int = 0
@@ -24,6 +28,9 @@ var clock_running: bool = false
 var real_elapsed: float = 0.0
 var bank: int = 0
 var days_completed: int = 0
+var day_index: int = 0
+var calls_taken: int = 0
+var stress_deaths: int = 0
 var base_pay: int = DEFAULT_BASE_PAY
 var retirement_goal: int = DEFAULT_GOAL
 var day_label: String = "Monday"
@@ -95,8 +102,27 @@ func add_score(points: int) -> void:
 
 func record_grade(grade_data: Dictionary) -> void:
 	call_grades.append(grade_data)
+	calls_taken += 1
 	add_score(int(grade_data.get("points", 0)))
 	grades_changed.emit()
+
+
+func shift_file() -> String:
+	var index := day_index
+	if index < 0:
+		index = 0
+	if index >= SHIFT_ORDER.size():
+		return SHIFT_ORDER[SHIFT_ORDER.size() - 1]
+	return SHIFT_ORDER[index]
+
+
+func shift_is_repeat() -> bool:
+	return day_index >= SHIFT_ORDER.size()
+
+
+func note_death() -> void:
+	stress_deaths += 1
+	save_career()
 
 
 func unbanked_bonus() -> int:
@@ -115,6 +141,7 @@ func bank_day() -> Dictionary:
 	var total := base_pay + bonus
 	bank += total
 	days_completed += 1
+	day_index += 1
 	shift_active = false
 	clock_running = false
 	save_career()
@@ -125,6 +152,9 @@ func bank_day() -> Dictionary:
 		"total": total,
 		"bank": bank,
 		"days_completed": days_completed,
+		"day_index": day_index,
+		"calls_taken": calls_taken,
+		"stress_deaths": stress_deaths,
 		"retirement_goal": retirement_goal,
 		"grades": grades_copy(),
 		"clock": clock_text(),
@@ -196,6 +226,11 @@ func load_career() -> void:
 		return
 	bank = int(cfg.get_value("career", "bank", 0))
 	days_completed = int(cfg.get_value("career", "days_completed", 0))
+	day_index = int(cfg.get_value("career", "day_index", 0))
+	calls_taken = int(cfg.get_value("career", "calls_taken", 0))
+	stress_deaths = int(cfg.get_value("career", "stress_deaths", 0))
+	if day_index < 0:
+		day_index = 0
 
 
 func save_career() -> void:
@@ -203,4 +238,7 @@ func save_career() -> void:
 	cfg.load(CAREER_PATH)
 	cfg.set_value("career", "bank", bank)
 	cfg.set_value("career", "days_completed", days_completed)
+	cfg.set_value("career", "day_index", day_index)
+	cfg.set_value("career", "calls_taken", calls_taken)
+	cfg.set_value("career", "stress_deaths", stress_deaths)
 	cfg.save(CAREER_PATH)

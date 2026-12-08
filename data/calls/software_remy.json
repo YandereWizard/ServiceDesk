@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "software_remy",
+  "call_type": "software",
+  "title": "Wrong Bitness",
+  "ticket_id": "NW-21063",
+  "caller_name": "Remy Costa",
+  "caller_id": "remy_costa",
+  "department": "Editorial",
+  "subject": "Catalog install succeeded, old shortcut still crashes",
+  "difficulty": "hard",
+  "target_seconds": 75,
+  "personality": "anxious",
+  "mood": "impatient",
+  "voice": "AI",
+  "voice_dir": "anxious/software_bit",
+  "stress_passive": 0.08,
+  "overtime_stress": 0.4,
+  "sop": {
+    "kb_id": "NW-KB-SW-09",
+    "title": "Catalog build beside a 32-bit leftover",
+    "lines": [
+      "A success message plus a crashing shortcut means they are launching the old binary.",
+      "Root cause to pick: 32-bit leftover, not a failed catalog install.",
+      "Then, in order:",
+      "1. Remove the leftover and the old shortcut.",
+      "2. Confirm the 64-bit catalog package.",
+      "3. Launch that one and watch it open."
+    ],
+    "warn": "A forum installer is how the leftover got there."
+  },
+  "grade_roast": {
+    "S": "Lead: You kept them from vibrating through the phone. Textbook.",
+    "A": "Lead: Good work. They may even unclench before lunch.",
+    "B": "Lead: Resolved. They are still emailing you just to confirm.",
+    "C": "Lead: Ticket closed. Their heart rate was not.",
+    "D": "Lead: They're calling back. Bring a softer voice."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hi. Software Center said the install worked, and the desktop shortcut still crashes with a 32-bit plugin error. There's another icon in the Start menu I haven't trusted.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "Wrong person. I'm Remy. The shortcut is still crashing.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Remy Costa. Yes. Please don't send me back to the forum installer.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 11
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Okay. Good. Tell me which icon is the real one.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "I am already crashed. The greeting didn't need to be.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "The catalog build reported success. The shortcut they keep launching is the old 32-bit leftover.",
+    "choices": [
+      {
+        "id": "bitness",
+        "text": "The 64-bit catalog app is installed. The desktop shortcut still points at the 32-bit leftover.",
+        "vague": "Two copies, and the wrong one launches",
+        "correct": true,
+        "reply": "The old shortcut. I knew I should have looked at the Start menu. Okay.",
+        "line_id": "diagnose_bitness",
+        "stress": 0
+      },
+      {
+        "id": "forum",
+        "text": "Have them download the forum build again and run it as admin.",
+        "vague": "An outside installer",
+        "correct": false,
+        "reply": "The forum build is how we got the leftover. Please don't send me back there.",
+        "line_id": "diagnose_forum",
+        "stress": 12
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "Follow the KB in order. Reinstalling from a forum fails the ticket.",
+    "steps": [
+      {
+        "id": "remove",
+        "text": "Remove the 32-bit leftover and its desktop shortcut."
+      },
+      {
+        "id": "confirm",
+        "text": "Confirm the 64-bit catalog package is the one Software Center installed."
+      },
+      {
+        "id": "launch",
+        "text": "Launch that signed-in app once and watch the plugin error stay gone."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "The Start menu one opened. No plugin error. I'll delete the muscle memory.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to packaging",
+    "correct": false,
+    "reply": "Packaging already did their job. The shortcut was me. I'd like to finish it here.",
+    "line_id": "escalate",
+    "stress": 7
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thanks. I'll tell editorial which icon is real.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. Back to the piece.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "Yep. Hanging up before I reinstall the wrong one.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Holding. The old shortcut just crashed again, if you want the live demo.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0240",
+  "profile": {
+    "title": "Editor",
+    "site": "Floor 3, editorial",
+    "account": "rcosta"
+  },
+  "vip": false,
+  "patience": {
+    "max": 79,
+    "drain": 0.616,
+    "hold_mult": 2.15,
+    "slow_after": 14,
+    "slow_mult": 1.8,
+    "irrelevant_hit": 16,
+    "snap_stress": 11,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": true,
+        "answer": "Editing laptop. The shortcut on the desktop is the one that crashes. There is a second icon in the Start menu.",
+        "line_id": "q_device",
+        "clue": "Two icons. The desktop shortcut crashes. Another build may already be installed.",
+        "patience_cost": 0
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "The old app says a plugin failed to load, the 32-bit one. The installer earlier said success.",
+        "line_id": "q_error",
+        "clue": "Crash names a 32-bit plugin. Installer had already reported success.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "After I installed the catalog build and then launched the old desktop shortcut out of habit.",
+        "line_id": "q_when",
+        "clue": "Catalog install succeeded. The old shortcut is what they launched.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "The new package installed beside the old one. I did not remove the old shortcut.",
+        "line_id": "q_changed",
+        "clue": "64-bit catalog build is present. 32-bit leftover is still launching.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": false,
+        "answer": "Just me. I am the one who kept the old shortcut.",
+        "line_id": "q_others",
+        "clue": "",
+        "patience_cost": 12
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "The old shortcut crashed again while I waited."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Hello? I can delete the shortcut. I just need to know that's the fix."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "Hanging up before I reinstall the 32-bit one out of spite."
+    }
+  ]
+}

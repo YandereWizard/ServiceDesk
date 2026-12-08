@@ -5,13 +5,30 @@ signal settings_changed
 
 const PATH := "user://settings.cfg"
 const SECTION := "display"
+const AUDIO := "audio"
+const INPUT := "input"
+const GAME := "game"
 
 var second_window_enabled: bool = false
 var second_screen_index: int = 0
+var master_volume: float = 1.0
+var ring_volume: float = 0.8
+var music_volume: float = 0.55
+var voice_volume: float = 1.0
+var input_device: String = ""
+var ptt_keycode: int = KEY_V
+var ptt_space: bool = true
+## Empty means search: Windows py -3, python, python3; elsewhere python3 then python.
+var python_path: String = ""
+## When false, the shift file's caller_id_percent is the source of truth (0 today).
+var caller_id_override: bool = false
+var caller_id_percent: float = 0.0
 
 
 func _ready() -> void:
 	load_from_disk()
+	ensure_buses()
+	apply_audio()
 
 
 func load_from_disk() -> void:
@@ -21,17 +38,40 @@ func load_from_disk() -> void:
 		return
 	second_window_enabled = bool(cfg.get_value(SECTION, "second_window", false))
 	second_screen_index = int(cfg.get_value(SECTION, "second_screen", 0))
+	master_volume = float(cfg.get_value(AUDIO, "master", 1.0))
+	ring_volume = float(cfg.get_value(AUDIO, "ring", 0.8))
+	music_volume = float(cfg.get_value(AUDIO, "music", 0.55))
+	voice_volume = float(cfg.get_value(AUDIO, "voice", 1.0))
+	input_device = str(cfg.get_value(AUDIO, "input_device", ""))
+	ptt_keycode = int(cfg.get_value(INPUT, "ptt_keycode", KEY_V))
+	ptt_space = bool(cfg.get_value(INPUT, "ptt_space", true))
+	python_path = str(cfg.get_value(INPUT, "python_path", ""))
+	caller_id_override = bool(cfg.get_value(GAME, "caller_id_override", false))
+	caller_id_percent = float(cfg.get_value(GAME, "caller_id_percent", 0.0))
 	_clamp_screen_index()
+	_clamp_volumes()
 
 
 func save_to_disk() -> void:
 	_clamp_screen_index()
+	_clamp_volumes()
 	var cfg := ConfigFile.new()
 	# Preserve unrelated sections if the file already exists.
 	cfg.load(PATH)
 	cfg.set_value(SECTION, "second_window", second_window_enabled)
 	cfg.set_value(SECTION, "second_screen", second_screen_index)
+	cfg.set_value(AUDIO, "master", master_volume)
+	cfg.set_value(AUDIO, "ring", ring_volume)
+	cfg.set_value(AUDIO, "music", music_volume)
+	cfg.set_value(AUDIO, "voice", voice_volume)
+	cfg.set_value(AUDIO, "input_device", input_device)
+	cfg.set_value(INPUT, "ptt_keycode", ptt_keycode)
+	cfg.set_value(INPUT, "ptt_space", ptt_space)
+	cfg.set_value(INPUT, "python_path", python_path)
+	cfg.set_value(GAME, "caller_id_override", caller_id_override)
+	cfg.set_value(GAME, "caller_id_percent", caller_id_percent)
 	cfg.save(PATH)
+	apply_audio()
 	settings_changed.emit()
 
 
@@ -56,6 +96,101 @@ func set_second_screen_index(index: int, persist: bool = true) -> void:
 		settings_changed.emit()
 
 
+func set_volume(which: String, linear: float, persist: bool = true) -> void:
+	var value := clampf(linear, 0.0, 1.0)
+	if which == "master":
+		master_volume = value
+	elif which == "ring":
+		ring_volume = value
+	elif which == "music":
+		music_volume = value
+	elif which == "voice":
+		voice_volume = value
+	else:
+		return
+	if persist:
+		save_to_disk()
+	else:
+		apply_audio()
+		settings_changed.emit()
+
+
+func set_input_device(device: String, persist: bool = true) -> void:
+	if input_device == device:
+		apply_audio()
+		return
+	input_device = device
+	if persist:
+		save_to_disk()
+	else:
+		apply_audio()
+		settings_changed.emit()
+
+
+func set_ptt_keycode(code: int, persist: bool = true) -> void:
+	if code <= 0:
+		return
+	ptt_keycode = code
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_python_path(path: String, persist: bool = true) -> void:
+	var cleaned := path.strip_edges()
+	if python_path == cleaned:
+		return
+	python_path = cleaned
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_ptt_space(enabled: bool, persist: bool = true) -> void:
+	ptt_space = enabled
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_caller_id_percent(percent: float, persist: bool = true) -> void:
+	caller_id_override = true
+	caller_id_percent = clampf(percent, 0.0, 100.0)
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func effective_caller_id_percent(shift: Dictionary) -> float:
+	if caller_id_override:
+		return clampf(caller_id_percent, 0.0, 100.0)
+	return clampf(float(shift.get("caller_id_percent", 0.0)), 0.0, 100.0)
+
+
+func is_ptt_event(event: InputEventKey) -> bool:
+	var code := event.physical_keycode
+	if code == 0:
+		code = event.keycode
+	if code == ptt_keycode:
+		return true
+	if ptt_space and (code == KEY_SPACE or event.keycode == KEY_SPACE):
+		return true
+	return false
+
+
+func ptt_label() -> String:
+	var name := OS.get_keycode_string(ptt_keycode)
+	if name == "":
+		name = "V"
+	if ptt_space and ptt_keycode != KEY_SPACE:
+		return "%s (Space when not typing)" % name
+	return name
+
+
 func screen_count() -> int:
 	return DisplayServer.get_screen_count()
 
@@ -67,8 +202,67 @@ func screen_label(index: int) -> String:
 	if index < 0 or index >= count:
 		return "Display ?"
 	var size := DisplayServer.screen_get_size(index)
-	var primary := " (primary)" if index == DisplayServer.get_primary_screen() else ""
+	var primary := ""
+	if index == DisplayServer.get_primary_screen():
+		primary = " (primary)"
 	return "Display %d — %d×%d%s" % [index + 1, size.x, size.y, primary]
+
+
+func input_devices() -> PackedStringArray:
+	if AudioServer.has_method("get_input_device_list"):
+		return AudioServer.get_input_device_list()
+	return PackedStringArray()
+
+
+func ensure_buses() -> void:
+	_ensure_bus("Ring")
+	_ensure_bus("Music")
+	_ensure_bus("Voice")
+	var idx := AudioServer.get_bus_index("Record")
+	if idx == -1:
+		AudioServer.add_bus()
+		idx = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(idx, "Record")
+		AudioServer.set_bus_send(idx, "Master")
+	AudioServer.set_bus_mute(idx, true)
+
+
+func apply_audio() -> void:
+	ensure_buses()
+	_set_linear("Master", master_volume)
+	_set_linear("Ring", ring_volume)
+	_set_linear("Music", music_volume)
+	_set_linear("Voice", voice_volume)
+	if input_device == "":
+		return
+	var devices := input_devices()
+	var known := false
+	for device in devices:
+		if str(device) == input_device:
+			known = true
+			break
+	if known or input_device == "Default":
+		AudioServer.input_device = input_device
+
+
+func _ensure_bus(bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) != -1:
+		return
+	AudioServer.add_bus()
+	var idx := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, "Master")
+
+
+func _set_linear(bus_name: String, linear: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	var value := clampf(linear, 0.0, 1.0)
+	if value <= 0.001:
+		AudioServer.set_bus_volume_db(idx, -60.0)
+	else:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(value))
 
 
 func _clamp_screen_index() -> void:
@@ -77,3 +271,13 @@ func _clamp_screen_index() -> void:
 		second_screen_index = 0
 		return
 	second_screen_index = clampi(second_screen_index, 0, count - 1)
+
+
+func _clamp_volumes() -> void:
+	master_volume = clampf(master_volume, 0.0, 1.0)
+	ring_volume = clampf(ring_volume, 0.0, 1.0)
+	music_volume = clampf(music_volume, 0.0, 1.0)
+	voice_volume = clampf(voice_volume, 0.0, 1.0)
+	caller_id_percent = clampf(caller_id_percent, 0.0, 100.0)
+	if ptt_keycode <= 0:
+		ptt_keycode = KEY_V

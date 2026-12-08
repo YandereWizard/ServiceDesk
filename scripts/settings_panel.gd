@@ -1,6 +1,6 @@
 extends CanvasLayer
-## Settings overlay — Second window / dual display toggle + screen picker.
-## Open via gear button or Escape from the desk HUD.
+## Settings overlay. Esc from the title or the desk.
+## Audio, microphone, push-to-talk, and the second window.
 
 signal closed
 
@@ -16,17 +16,78 @@ var _toggle: CheckButton
 var _screen_option: OptionButton
 var _screen_hint: Label
 var _panel_root: Control
+var _master: HSlider
+var _ring: HSlider
+var _music: HSlider
+var _voice: HSlider
+var _mic_option: OptionButton
+var _mic_hint: Label
+var _meter: ProgressBar
+const _Speech = preload("res://scripts/speech_to_text.gd")
+
+var _ptt_btn: Button
+var _ptt_space: CheckButton
+var _python_edit: LineEdit
+var _voice_status: Label
+var _test_voice_btn: Button
+var _voice_effect: AudioEffectRecord
+var _voice_testing: bool = false
+var _caller_id: HSlider
+var _caller_id_label: Label
+var _mic: AudioStreamPlayer
+var _capturing_ptt: bool = false
+var _ready_sliders: bool = false
+var _refreshing: bool = false
 
 
 func _ready() -> void:
 	layer = 64
 	_build()
 	_refresh_from_settings()
+	_ready_sliders = true
 	UserSettings.settings_changed.connect(_on_external_settings_changed)
 
 
+func _process(_delta: float) -> void:
+	if not visible or _meter == null or _mic == null or not _mic.playing:
+		return
+	var idx := AudioServer.get_bus_index("Record")
+	if idx < 0:
+		return
+	_meter.value = clampf(_mic_level(idx) * 8.0, 0.0, 1.0) * 100.0
+
+
+func _mic_level(bus_index: int) -> float:
+	# 4.2+ reports decibels. 4.1 reports a linear peak. Call so both builds parse.
+	if AudioServer.has_method("get_bus_peak_volume_left_db"):
+		var db := float(AudioServer.call("get_bus_peak_volume_left_db", bus_index, 0))
+		return db_to_linear(db)
+	if AudioServer.has_method("get_bus_peak_volume_left"):
+		return float(AudioServer.call("get_bus_peak_volume_left", bus_index))
+	return 0.0
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or not _capturing_ptt:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := event as InputEventKey
+		if key.keycode == KEY_ESCAPE or key.physical_keycode == KEY_ESCAPE:
+			_capturing_ptt = false
+			_refresh_ptt_button()
+			get_viewport().set_input_as_handled()
+			return
+		var code := key.physical_keycode
+		if code == 0:
+			code = key.keycode
+		UserSettings.set_ptt_keycode(code)
+		_capturing_ptt = false
+		_refresh_ptt_button()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _capturing_ptt:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_close()
@@ -36,11 +97,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func open() -> void:
 	_refresh_from_settings()
 	visible = true
+	_start_meter()
+	call_deferred("_refresh_voice_status")
 	if _toggle:
 		_toggle.grab_focus()
 
 
 func _close() -> void:
+	_capturing_ptt = false
+	_stop_meter()
 	visible = false
 	closed.emit()
 
@@ -57,7 +122,7 @@ func _build() -> void:
 	add_child(center)
 
 	_panel_root = PanelContainer.new()
-	_panel_root.custom_minimum_size = Vector2(420, 0)
+	_panel_root.custom_minimum_size = Vector2(480, 560)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = PANEL
 	sb.set_border_width_all(1)
@@ -67,15 +132,15 @@ func _build() -> void:
 	center.add_child(_panel_root)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
 	_panel_root.add_child(margin)
 
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	margin.add_child(v)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	margin.add_child(outer)
 
 	var title_row := HBoxContainer.new()
 	var title := Label.new()
@@ -89,38 +154,141 @@ func _build() -> void:
 	_style_ghost(close_btn)
 	close_btn.pressed.connect(_close)
 	title_row.add_child(close_btn)
-	v.add_child(title_row)
+	outer.add_child(title_row)
 
-	var section := Label.new()
-	section.text = "DISPLAY"
-	section.add_theme_font_size_override("font_size", 11)
-	section.add_theme_color_override("font_color", MUTED)
-	v.add_child(section)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(440, 480)
+	outer.add_child(scroll)
 
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	scroll.add_child(v)
+
+	_add_section(v, "AUDIO")
+	_master = _add_slider(v, "Master", "_on_master")
+	_ring = _add_slider(v, "Ring", "_on_ring")
+	_music = _add_slider(v, "Hold music", "_on_music")
+	_voice = _add_slider(v, "Caller voice", "_on_voice")
+
+	_add_section(v, "MICROPHONE")
+	var mic_lbl := Label.new()
+	mic_lbl.text = "Input device"
+	mic_lbl.add_theme_font_size_override("font_size", 12)
+	mic_lbl.add_theme_color_override("font_color", TEXT)
+	v.add_child(mic_lbl)
+	_mic_option = OptionButton.new()
+	_mic_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mic_option.item_selected.connect(_on_mic_selected)
+	v.add_child(_mic_option)
+	_mic_hint = Label.new()
+	_mic_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mic_hint.add_theme_font_size_override("font_size", 11)
+	_mic_hint.add_theme_color_override("font_color", MUTED)
+	v.add_child(_mic_hint)
+	var meter_lbl := Label.new()
+	meter_lbl.text = "Live level — speak to test"
+	meter_lbl.add_theme_font_size_override("font_size", 12)
+	meter_lbl.add_theme_color_override("font_color", TEXT)
+	v.add_child(meter_lbl)
+	_meter = ProgressBar.new()
+	_meter.min_value = 0
+	_meter.max_value = 100
+	_meter.value = 0
+	_meter.show_percentage = false
+	_meter.custom_minimum_size = Vector2(0, 14)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = ACCENT
+	fill.set_corner_radius_all(2)
+	var track := StyleBoxFlat.new()
+	track.bg_color = TICKET_BG
+	track.set_corner_radius_all(2)
+	_meter.add_theme_stylebox_override("fill", fill)
+	_meter.add_theme_stylebox_override("background", track)
+	v.add_child(_meter)
+
+	_add_section(v, "PUSH TO TALK")
+	_ptt_btn = Button.new()
+	_ptt_btn.text = "Push-to-talk: V"
+	_style_ghost(_ptt_btn)
+	_ptt_btn.pressed.connect(_on_capture_ptt)
+	v.add_child(_ptt_btn)
+	_ptt_space = CheckButton.new()
+	_ptt_space.text = "Also use Space when you are not typing"
+	_ptt_space.add_theme_color_override("font_color", TEXT)
+	_ptt_space.toggled.connect(_on_ptt_space)
+	v.add_child(_ptt_space)
+	var ptt_note := Label.new()
+	ptt_note.text = "Hold the key to record. It fills the greeting, the name, or the question. Typing always works if speech is missing."
+	ptt_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ptt_note.add_theme_font_size_override("font_size", 11)
+	ptt_note.add_theme_color_override("font_color", MUTED)
+	v.add_child(ptt_note)
+	var py_lbl := Label.new()
+	py_lbl.text = "Python interpreter (optional)"
+	py_lbl.add_theme_font_size_override("font_size", 12)
+	py_lbl.add_theme_color_override("font_color", TEXT)
+	v.add_child(py_lbl)
+	_python_edit = LineEdit.new()
+	_python_edit.placeholder_text = "Auto — Windows: py -3, then python, then python3"
+	_python_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_python_edit.text_submitted.connect(_on_python_submitted)
+	_python_edit.focus_exited.connect(_commit_python_path)
+	v.add_child(_python_edit)
+	_voice_status = Label.new()
+	_voice_status.text = "Checking Python and the speech model…"
+	_voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_voice_status.add_theme_font_size_override("font_size", 12)
+	_voice_status.add_theme_color_override("font_color", TEXT)
+	v.add_child(_voice_status)
+	_test_voice_btn = Button.new()
+	_test_voice_btn.text = "Test voice"
+	_style_ghost(_test_voice_btn)
+	_test_voice_btn.pressed.connect(_on_test_voice)
+	v.add_child(_test_voice_btn)
+
+	_add_section(v, "CALLER ID")
+	_caller_id_label = Label.new()
+	_caller_id_label.text = "Pre-identify 0% of callers"
+	_caller_id_label.add_theme_font_size_override("font_size", 12)
+	_caller_id_label.add_theme_color_override("font_color", TEXT)
+	v.add_child(_caller_id_label)
+	_caller_id = HSlider.new()
+	_caller_id.min_value = 0
+	_caller_id.max_value = 100
+	_caller_id.step = 1
+	_caller_id.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_caller_id.value_changed.connect(_on_caller_id)
+	v.add_child(_caller_id)
+	var id_note := Label.new()
+	id_note.text = "Campaign default is 0. Above 0, that share of calls shows a number and a likely name. You still type the name to confirm."
+	id_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	id_note.add_theme_font_size_override("font_size", 11)
+	id_note.add_theme_color_override("font_color", MUTED)
+	v.add_child(id_note)
+
+	_add_section(v, "DISPLAY")
 	_toggle = CheckButton.new()
 	_toggle.text = "Second window"
 	_toggle.tooltip_text = "Open a Knowledge Base window on another screen (or offset on the same screen)."
 	_toggle.add_theme_color_override("font_color", TEXT)
 	_toggle.toggled.connect(_on_toggle)
 	v.add_child(_toggle)
-
 	var dual_lbl := Label.new()
 	dual_lbl.text = "Dual display — Northwave KB + live ticket mirror"
 	dual_lbl.add_theme_font_size_override("font_size", 12)
 	dual_lbl.add_theme_color_override("font_color", MUTED)
 	v.add_child(dual_lbl)
-
 	var screen_lbl := Label.new()
 	screen_lbl.text = "Target display"
 	screen_lbl.add_theme_font_size_override("font_size", 12)
 	screen_lbl.add_theme_color_override("font_color", TEXT)
 	v.add_child(screen_lbl)
-
 	_screen_option = OptionButton.new()
 	_screen_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_screen_option.item_selected.connect(_on_screen_selected)
 	v.add_child(_screen_option)
-
 	_screen_hint = Label.new()
 	_screen_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_screen_hint.add_theme_font_size_override("font_size", 11)
@@ -128,11 +296,35 @@ func _build() -> void:
 	v.add_child(_screen_hint)
 
 	var footer := Label.new()
-	footer.text = "Esc closes Settings. Closing the second window turns this toggle off. If the window is on, Hold puts the stress sorter on that screen."
+	footer.text = "Esc closes Settings. Audio input is enabled in the project (audio/driver/enable_input). The keyboard still finishes every call."
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_theme_font_size_override("font_size", 11)
 	footer.add_theme_color_override("font_color", Color(MUTED.r, MUTED.g, MUTED.b, 0.85))
 	v.add_child(footer)
+
+
+func _add_section(parent: Node, text: String) -> void:
+	var section := Label.new()
+	section.text = text
+	section.add_theme_font_size_override("font_size", 11)
+	section.add_theme_color_override("font_color", MUTED)
+	parent.add_child(section)
+
+
+func _add_slider(parent: Node, label_text: String, method_name: String) -> HSlider:
+	var label := Label.new()
+	label.text = label_text
+	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_color_override("font_color", TEXT)
+	parent.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 1
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(Callable(self, method_name))
+	parent.add_child(slider)
+	return slider
 
 
 func _on_dim_input(event: InputEvent) -> void:
@@ -141,17 +333,39 @@ func _on_dim_input(event: InputEvent) -> void:
 
 
 func _refresh_from_settings() -> void:
+	_refreshing = true
 	_populate_screens()
+	_populate_mics()
 	_toggle.set_pressed_no_signal(UserSettings.second_window_enabled)
+	_set_slider(_master, UserSettings.master_volume)
+	_set_slider(_ring, UserSettings.ring_volume)
+	_set_slider(_music, UserSettings.music_volume)
+	_set_slider(_voice, UserSettings.voice_volume)
+	if _ptt_space:
+		_ptt_space.set_pressed_no_signal(UserSettings.ptt_space)
+	if _python_edit:
+		_python_edit.text = UserSettings.python_path
+	if _caller_id:
+		var shown := UserSettings.caller_id_percent if UserSettings.caller_id_override else 0.0
+		_caller_id.set_value_no_signal(shown)
+		_caller_id_label.text = "Pre-identify %d%% of callers" % int(shown)
+	_refresh_ptt_button()
 	_update_picker_enabled()
+	_refreshing = false
+
+
+func _set_slider(slider: HSlider, linear: float) -> void:
+	if slider == null:
+		return
+	slider.set_value_no_signal(clampf(linear, 0.0, 1.0) * 100.0)
 
 
 func _on_external_settings_changed() -> void:
-	# e.g. user closed the OS second window → toggle flips off.
 	if not visible:
 		return
 	_toggle.set_pressed_no_signal(UserSettings.second_window_enabled)
 	_update_picker_enabled()
+	_refresh_ptt_button()
 
 
 func _populate_screens() -> void:
@@ -162,19 +376,35 @@ func _populate_screens() -> void:
 		_screen_option.disabled = true
 		_screen_hint.text = "No displays reported by the OS."
 		return
-
 	for i in count:
 		_screen_option.add_item(UserSettings.screen_label(i), i)
-
 	var idx := clampi(UserSettings.second_screen_index, 0, count - 1)
 	_screen_option.select(idx)
-
 	if count == 1:
 		_screen_option.disabled = true
 		_screen_hint.text = "Only one monitor detected — the second window opens on this screen, offset so both stay visible."
 	else:
 		_screen_option.disabled = not UserSettings.second_window_enabled
 		_screen_hint.text = "Choose which monitor hosts the Knowledge Base window."
+
+
+func _populate_mics() -> void:
+	_mic_option.clear()
+	_mic_option.add_item("System default", 0)
+	var devices := UserSettings.input_devices()
+	var select := 0
+	for i in devices.size():
+		var name := str(devices[i])
+		_mic_option.add_item(name, i + 1)
+		if name == UserSettings.input_device:
+			select = i + 1
+	if devices.is_empty():
+		_mic_option.disabled = true
+		_mic_hint.text = "No input devices reported. Typing still finishes the call. Enable a mic in the OS, then reopen Settings."
+	else:
+		_mic_option.disabled = false
+		_mic_hint.text = "Uses AudioServer.get_input_device_list(). The project already sets audio/driver/enable_input."
+	_mic_option.select(select)
 
 
 func _update_picker_enabled() -> void:
@@ -189,13 +419,160 @@ func _on_toggle(pressed: bool) -> void:
 	UserSettings.set_second_window_enabled(pressed)
 	_update_picker_enabled()
 	if pressed and UserSettings.screen_count() > 1:
-		# Re-assert placement for the currently selected screen.
 		UserSettings.set_second_screen_index(_screen_option.get_selected_id())
 
 
 func _on_screen_selected(index: int) -> void:
 	var id := _screen_option.get_item_id(index)
 	UserSettings.set_second_screen_index(id)
+
+
+func _on_master(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("master", value / 100.0)
+
+
+func _on_ring(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("ring", value / 100.0)
+
+
+func _on_music(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("music", value / 100.0)
+
+
+func _on_voice(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("voice", value / 100.0)
+
+
+func _on_mic_selected(index: int) -> void:
+	if _refreshing or not _ready_sliders:
+		return
+	var id := _mic_option.get_item_id(index)
+	if id <= 0:
+		UserSettings.set_input_device("")
+		return
+	UserSettings.set_input_device(_mic_option.get_item_text(index))
+	_restart_meter()
+
+
+func _on_capture_ptt() -> void:
+	_capturing_ptt = true
+	_ptt_btn.text = "Press a key… (Esc cancels)"
+
+
+func _on_python_submitted(_text: String) -> void:
+	_commit_python_path()
+
+
+func _commit_python_path() -> void:
+	if _refreshing or _python_edit == null:
+		return
+	UserSettings.set_python_path(_python_edit.text)
+	_refresh_voice_status()
+
+
+func _refresh_voice_status() -> void:
+	if _voice_status == null:
+		return
+	var status: Dictionary = _Speech.describe(true)
+	_voice_status.text = str(status.get("line", "Python not found. Model not found. Typing still works."))
+
+
+func _on_test_voice() -> void:
+	if _voice_testing:
+		return
+	_voice_testing = true
+	if _test_voice_btn:
+		_test_voice_btn.disabled = true
+	if _voice_status:
+		_voice_status.text = "Listening for 2 seconds. Speak now. Typing still works if this misses."
+	_ensure_voice_effect()
+	if _voice_effect:
+		_voice_effect.set_recording_active(true)
+	await get_tree().create_timer(2.0).timeout
+	if not is_instance_valid(self):
+		return
+	var buffer: AudioStreamWAV = null
+	if _voice_effect:
+		_voice_effect.set_recording_active(false)
+		buffer = _voice_effect.get_recording()
+	var status: Dictionary = _Speech.describe(true)
+	var line := str(status.get("line", ""))
+	if buffer == null or buffer.get_data().size() == 0:
+		line += " No audio captured."
+	else:
+		var heard: Dictionary = _Speech.transcribe(buffer)
+		var text := str(heard.get("text", "")).strip_edges()
+		if text == "":
+			line += " " + str(heard.get("detail", "No words recognized."))
+		else:
+			line += " Heard: %s" % text
+	if _voice_status:
+		_voice_status.text = line
+	_voice_testing = false
+	if _test_voice_btn:
+		_test_voice_btn.disabled = false
+
+
+func _ensure_voice_effect() -> void:
+	UserSettings.ensure_buses()
+	var idx := AudioServer.get_bus_index("Record")
+	if idx < 0:
+		return
+	var effect_count := AudioServer.get_bus_effect_count(idx)
+	for i in effect_count:
+		var fx: AudioEffect = AudioServer.get_bus_effect(idx, i)
+		if fx is AudioEffectRecord:
+			_voice_effect = fx as AudioEffectRecord
+			return
+	_voice_effect = AudioEffectRecord.new()
+	AudioServer.add_bus_effect(idx, _voice_effect)
+
+
+func _on_ptt_space(pressed: bool) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_ptt_space(pressed)
+
+
+func _on_caller_id(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_caller_id_percent(value)
+	_caller_id_label.text = "Pre-identify %d%% of callers" % int(value)
+
+
+func _refresh_ptt_button() -> void:
+	if _ptt_btn == null:
+		return
+	_ptt_btn.text = "Push-to-talk: %s" % UserSettings.ptt_label()
+
+
+func _start_meter() -> void:
+	UserSettings.ensure_buses()
+	if _mic == null:
+		_mic = AudioStreamPlayer.new()
+		_mic.bus = "Record"
+		add_child(_mic)
+	_mic.stream = AudioStreamMicrophone.new()
+	_mic.play()
+
+
+func _restart_meter() -> void:
+	_stop_meter()
+	_start_meter()
+
+
+func _stop_meter() -> void:
+	if _mic != null and _mic.playing:
+		_mic.stop()
 
 
 func _style_ghost(btn: Button) -> void:

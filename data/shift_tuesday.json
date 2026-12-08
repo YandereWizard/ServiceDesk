@@ -1,0 +1,20 @@
+{
+  "id": "tuesday",
+  "label": "Tuesday",
+  "floor": "Northwave Corp — Floor 2",
+  "base_pay": 186,
+  "retirement_goal": 3000000,
+  "start_stress": 20,
+  "caller_id_percent": 0,
+  "calls": [
+    "res://data/calls/email_nora.json",
+    "res://data/calls/printer_ines.json",
+    "res://data/calls/vpn_lee.json",
+    "res://data/calls/password_avery.json",
+    "res://data/calls/software_remy.json",
+    "res://data/calls/wifi_omar.json",
+    "res://data/calls/badge_chris.json",
+    "res://data/calls/fileshare_sloane.json"
+  ],
+  "note": "Harder than Monday: lower patience, email and badge are new, Chris Adelman is a VIP, and the file-share call punishes a Monday-style SEV-2."
+}

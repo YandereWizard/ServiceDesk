@@ -6,8 +6,9 @@ class_name DeskHud
 
 signal call_finished(grade: Dictionary)
 signal restart_requested
+signal break_finished
 
-enum Phase { RING, GREET, NAME_CHECK, DIAGNOSE, RESOLVE, CLOSE, GRADE, DONE }
+enum Phase { RING, GREET, NAME_CHECK, INTAKE, DIAGNOSE, RESOLVE, CLOSE, GRADE, BREAK, DONE }
 
 # Preloads, not global class names: a cold Godot 4.1 import has no class cache yet,
 # and a failed autoload/main parse makes `godot --import` sit forever.
@@ -17,6 +18,8 @@ const _GradeRules = preload("res://scripts/grade_rules.gd")
 const _CallData = preload("res://scripts/call_data.gd")
 const _ArtLibrary = preload("res://scripts/art_library.gd")
 const _HoldMinigame = preload("res://scripts/hold_minigame.gd")
+const _CallSession = preload("res://scripts/call_session.gd")
+const _DeskAudio = preload("res://scripts/desk_audio.gd")
 
 const BG := Color("121820")
 const PANEL := Color("1e2834")
@@ -53,17 +56,35 @@ var _busy: bool = false
 var _failed: bool = false
 var _on_hold: bool = false
 var _hold_warned: bool = false
-var _patience: float = 0.0
-var _patience_max: float = 20.0
+var _patience: float = 100.0
+var _patience_max: float = 100.0
+var _patience_profile: Dictionary = {}
+var _idle_sec: float = 0.0
+var _impatience_fired: Array = []
+var _hung_up: bool = false
 var _call_index: int = 1
 var _call_total: int = 1
 var _is_last_call: bool = false
+var _identity_open: bool = false
+var _preidentified: bool = false
+var _clues: Array = []
+var _asked_ids: Array = []
+var _info_relevant: int = 0
+var _info_irrelevant: int = 0
+var _info_need: int = 3
+var _info_skipped: bool = false
+var _causes_unlocked: bool = false
+var _break_left: float = 0.0
+var _break_sent: bool = false
+## Smoke and tests can force the caller-id roll. Negative means roll for real.
+var caller_id_roll: float = -1.0
 
 ## Smoke tests set this so phase beats don't wait on real timers.
 var fast_timers: bool = false
 
 var _voice
 var _av
+var _beds
 var _minigame
 
 var _stress_bar: ProgressBar
@@ -110,6 +131,14 @@ var _grade_panel: PanelContainer
 var _next_btn: Button
 var _hold_btn: Button
 var _hold_panel: PanelContainer
+var _day_chip: Label
+var _patience_bar: ProgressBar
+var _patience_label: Label
+var _ask_row: HBoxContainer
+var _ask_edit: LineEdit
+var _break_panel: PanelContainer
+var _break_label: Label
+var _ready_btn: Button
 var _hold_banner: Label
 var _hold_host: Control
 var _hold_remote_note: Label
@@ -129,8 +158,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_voice = _CallVoice.new()
 	_av = _PlayerAV.new()
+	_beds = _DeskAudio.new()
 	add_child(_voice)
 	add_child(_av)
+	add_child(_beds)
 	_build_ui()
 	_settings = preload("res://scripts/settings_panel.gd").new()
 	_settings.visible = false
@@ -155,6 +186,8 @@ func _ready() -> void:
 	_refresh_economy()
 	if _agent_label:
 		_agent_label.text = "%s · Floor 2 · Service Desk" % GameState.day_label
+	if _day_chip:
+		_day_chip.text = GameState.day_label.to_upper()
 
 
 func _exit_tree() -> void:
@@ -171,6 +204,8 @@ func _exit_tree() -> void:
 		_av.shutdown()
 	if _voice:
 		_voice.stop()
+	if _beds:
+		_beds.stop_all()
 	SecondDisplay.clear_call_context()
 
 
@@ -180,6 +215,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		_open_settings()
 		get_viewport().set_input_as_handled()
+
+
+func _input(event: InputEvent) -> void:
+	if _settings and _settings.visible:
+		return
+	if not (event is InputEventKey):
+		return
+	var key := event as InputEventKey
+	if key.echo or not UserSettings.is_ptt_event(key):
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var is_space := key.keycode == KEY_SPACE or key.physical_keycode == KEY_SPACE
+	if focus is LineEdit and is_space:
+		return
+	get_viewport().set_input_as_handled()
+	if key.pressed:
+		_note_player_action()
+		_av.start_push_to_talk()
+	else:
+		_av.stop_push_to_talk()
 
 
 func _process(delta: float) -> void:
@@ -212,22 +267,13 @@ func _process(delta: float) -> void:
 		_ring_pulse += delta * 4.0
 		var a := 0.35 + 0.65 * (0.5 + 0.5 * sin(_ring_pulse))
 		_ring_dot.color = Color(RING_GLOW.r, RING_GLOW.g, RING_GLOW.b, a)
+	if _phase == Phase.BREAK:
+		_tick_break(delta)
+		return
+	if _patience_live():
+		_tick_patience(delta)
 	if _on_hold:
-		var hold: Dictionary = _call.get("hold", {})
-		_patience -= delta * float(hold.get("drain", 1.0))
 		_refresh_hold_ui()
-		if not _hold_warned and _patience <= _patience_max * 0.45:
-			_hold_warned = true
-			var warn := str(hold.get("text", "Hello?"))
-			_speak_line(str(hold.get("line_id", "")), warn)
-			GameState.add_stress(4.0)
-			_pulse_stress()
-			_set_dialogue("[color=#e0a030][b]%s[/b] %s[/color]" % [_caller_short(), warn])
-			if not GameState.shift_active:
-				return
-		if _patience <= 0.0:
-			_patience = 0.0
-			_end_hold(true)
 
 
 func set_queue_info(index: int, total: int, is_last: bool) -> void:
@@ -235,7 +281,9 @@ func set_queue_info(index: int, total: int, is_last: bool) -> void:
 	_call_total = total
 	_is_last_call = is_last
 	if _queue_label:
-		_queue_label.text = "Call %d/%d" % [index, total]
+		_queue_label.text = "%s · Call %d/%d" % [GameState.day_label, index, total]
+	if _day_chip:
+		_day_chip.text = GameState.day_label.to_upper()
 
 
 func start_call(path: String) -> void:
@@ -273,6 +321,20 @@ func _reset_call_state() -> void:
 	_failed = false
 	_on_hold = false
 	_hold_warned = false
+	_hung_up = false
+	_idle_sec = 0.0
+	_impatience_fired.clear()
+	_identity_open = false
+	_preidentified = false
+	_clues.clear()
+	_asked_ids.clear()
+	_info_relevant = 0
+	_info_irrelevant = 0
+	_info_need = 3
+	_info_skipped = false
+	_causes_unlocked = false
+	_break_left = 0.0
+	_break_sent = false
 	_cached_grade = {}
 	if _grade_panel:
 		_grade_panel.visible = false
@@ -282,6 +344,8 @@ func _reset_call_state() -> void:
 	if _greet_edit:
 		_greet_edit.text = ""
 		_greet_edit.editable = true
+	if _ask_edit:
+		_ask_edit.text = ""
 	if _clock_label:
 		_clock_label.text = "0:00"
 	if _voice_status:
@@ -291,29 +355,31 @@ func _reset_call_state() -> void:
 
 
 func _populate_ticket() -> void:
-	_ticket_id.text = str(_call.get("ticket_id", "NW-????"))
-	_ticket_subject.text = str(_call.get("subject", ""))
-	_ticket_caller.text = str(_call.get("caller_name", "Unknown"))
-	_ticket_dept.text = "%s · %s" % [str(_call.get("department", "—")), str(_call.get("title", "Call"))]
+	_roll_caller_id()
+	_init_patience()
+	_refresh_identity()
 	var voice_kind := str(_call.get("voice", "LIVE"))
 	_ticket_voice_badge.text = "VO: %s" % voice_kind
 	_ticket_voice_badge.add_theme_color_override("font_color", ACCENT if voice_kind == "AI" else MUTED)
-	if _mood_label:
-		_mood_label.text = "%s · %s" % [
-			str(_call.get("personality", "calm")).to_upper(),
-			str(_call.get("mood", "")),
-		]
 	if _softphone_label:
-		_softphone_label.text = "Softphone · %s" % str(_call.get("ticket_id", "—"))
-	if _sop_view:
-		_sop_view.text = _CallData.sop_bbcode(_call)
-	_apply_portrait()
-	_apply_issue_icon()
-	_sync_second_display()
+		_softphone_label.text = "Softphone · inbound"
 
 
 func _apply_portrait() -> void:
 	if _portrait == null:
+		return
+	if not _identity_open:
+		_portrait.texture = null
+		_portrait.visible = false
+		if _incoming_portrait:
+			_incoming_portrait.texture = null
+			_incoming_portrait.visible = false
+		if _portrait_fallback:
+			_portrait_fallback.visible = true
+			_portrait_fallback.color = Color("2a3340")
+		if _portrait_initials:
+			_portrait_initials.visible = true
+			_portrait_initials.text = "?"
 		return
 	var caller_id := str(_call.get("caller_id", ""))
 	var tex: Texture2D = null
@@ -354,13 +420,16 @@ func _sync_second_display() -> void:
 	var phase_name := _phase_label.text if _phase_label else "IDLE"
 	if _on_hold:
 		phase_name = "ON HOLD"
+	var sop := ""
+	if _sop_view:
+		sop = _sop_view.text
 	SecondDisplay.update_call_context(
-		str(_call.get("ticket_id", "—")),
-		str(_call.get("caller_name", "—")),
-		str(_call.get("subject", "")),
+		_public_ticket_id(),
+		_public_caller(),
+		_public_subject(),
 		phase_name,
-		str(_call.get("department", "")),
-		_CallData.sop_bbcode(_call)
+		_public_department(),
+		sop
 	)
 
 
@@ -373,10 +442,18 @@ func _enter_ring() -> void:
 	_set_incoming_ringing(true)
 	_show_phase_widgets()
 	var ring: Dictionary = _call.get("ring", {})
-	_set_dialogue("[color=#e0a030]%s[/color]\n\n[i]%s[/i]" % [
+	var who := "No caller ID. Pick up and ask who it is."
+	if _preidentified:
+		who = "Caller ID %s suggests %s. You still type the name to confirm." % [
+			str(_call.get("phone", "")),
+			str(_call.get("caller_name", "someone")),
+		]
+	_set_dialogue("[color=#e0a030]%s[/color]\n\n%s" % [
 		str(ring.get("caption", "*ring*")),
-		str(ring.get("intro", "…")),
+		who,
 	])
+	if _beds:
+		_beds.play_ring()
 	_sync_second_display()
 
 
@@ -384,7 +461,7 @@ func _set_incoming_ringing(ringing: bool) -> void:
 	if _incoming_title == null:
 		return
 	_incoming_title.text = "INCOMING CALL" if ringing else "ON CALL"
-	_incoming_sub.text = str(_call.get("caller_name", "Unknown")) if not _call.is_empty() else "—"
+	_incoming_sub.text = _public_caller()
 	_accept_btn.visible = ringing
 	_decline_btn.visible = ringing
 	_ring_dot.visible = ringing
@@ -392,15 +469,21 @@ func _set_incoming_ringing(ringing: bool) -> void:
 		_accept_btn.text = "Accept"
 		_decline_btn.text = "Decline"
 		_accept_btn.grab_focus()
-	else:
+	elif _identity_open:
 		_incoming_sub.text = "%s · live" % str(_call.get("caller_name", "Caller"))
+	else:
+		_incoming_sub.text = "Live · unconfirmed"
 
 
 func _on_accept_pressed() -> void:
 	if _phase != Phase.RING or _busy or _failed:
 		return
+	if _beds:
+		_beds.stop_ring()
 	_set_incoming_ringing(false)
 	_timing = true
+	_init_patience()
+	_refresh_patience_ui()
 	var ring: Dictionary = _call.get("ring", {})
 	_speak_line(str(ring.get("line_id", "ring_intro")), str(ring.get("intro", "")))
 	_enter_greet()
@@ -409,6 +492,8 @@ func _on_accept_pressed() -> void:
 func _on_decline_pressed() -> void:
 	if _phase != Phase.RING or _busy or _failed:
 		return
+	if _beds:
+		_beds.stop_ring()
 	_declines += 1
 	_busy = true
 	GameState.add_stress(8.0)
@@ -472,6 +557,7 @@ func _on_greet_submit() -> void:
 	if _phase != Phase.GREET or _busy or _on_hold:
 		return
 	_busy = true
+	_note_player_action()
 	var pack: Dictionary = _GradeRules.score_greeting(_greet_edit.text if _greet_edit else "")
 	_greet_score = float(pack.get("score", 0.0))
 	_greet_note = str(pack.get("note", ""))
@@ -527,12 +613,15 @@ func _on_name_submit() -> void:
 	if _phase != Phase.NAME_CHECK or _busy or _on_hold:
 		return
 	var nc: Dictionary = _call.get("name_check", {})
-	var expected := _GradeRules.normalize_name(str(_call.get("caller_name", "")))
-	var typed := _GradeRules.normalize_name(_name_edit.text if _name_edit else "")
-	if typed == expected and expected != "":
+	var expected := str(_call.get("caller_name", ""))
+	var typed := _name_edit.text if _name_edit else ""
+	if _GradeRules.names_match(typed, expected):
 		_name_ok = true
+		_identity_open = true
 		_busy = true
+		_note_player_action()
 		GameState.relieve_stress(5.0)
+		_refresh_identity()
 		var reply := str(nc.get("correct_reply", "Got it."))
 		_speak_line(str(nc.get("correct_line_id", "name_correct")), reply)
 		_set_dialogue("[color=#3dba9c][b]%s[/b] %s[/color]" % [_caller_short(), reply])
@@ -540,7 +629,7 @@ func _on_name_submit() -> void:
 		await _pause(0.75)
 		if not _alive():
 			return
-		_enter_diagnose()
+		_enter_intake()
 	else:
 		_name_attempts += 1
 		GameState.add_stress(float(nc.get("stress_wrong", 12.0)))
@@ -556,8 +645,10 @@ func _on_name_submit() -> void:
 		var max_attempts := int(nc.get("max_attempts", 2))
 		if _name_attempts >= max_attempts:
 			_busy = true
+			_info_skipped = true
+			_causes_unlocked = false
 			_set_dialogue(
-				"[color=#d94c4c]Name mismatch ×%d. Pulling the ticket at face value. QA will notice.[/color]"
+				"[color=#d94c4c]Name mismatch ×%d. The directory stays locked, and so does the cause list.[/color]"
 				% _name_attempts
 			)
 			_show_phase_widgets()
@@ -582,7 +673,10 @@ func _enter_diagnose() -> void:
 			continue
 		var c: Dictionary = choice
 		var btn := Button.new()
-		btn.text = str(c.get("text", "…"))
+		var label := str(c.get("text", "…"))
+		if not _causes_unlocked:
+			label = str(c.get("vague", "Possible cause — still vague"))
+		btn.text = label
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.size_flags_horizontal = SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 48)
@@ -598,6 +692,7 @@ func _on_diagnose_choice(choice: Dictionary) -> void:
 	if _phase != Phase.DIAGNOSE or _busy or _on_hold:
 		return
 	_busy = true
+	_note_player_action()
 	_diagnose_correct = bool(choice.get("correct", false))
 	var stress_hit := float(choice.get("stress", 0.0))
 	if stress_hit > 0.0:
@@ -659,6 +754,7 @@ func _on_resolve_step(index: int, step_id: String, btn: Button) -> void:
 		return
 	if step_id in _completed_steps:
 		return
+	_note_player_action()
 	var res: Dictionary = _call.get("resolve", {})
 	if index != _expected_step:
 		_order_errors += 1
@@ -711,6 +807,7 @@ func _on_escalate_pressed() -> void:
 	if _phase != Phase.RESOLVE or _busy or _on_hold:
 		return
 	_busy = true
+	_note_player_action()
 	var esc: Dictionary = _call.get("escalate", {})
 	_escalated = true
 	_resolve_ok = bool(esc.get("correct", false))
@@ -768,6 +865,7 @@ func _on_close_choice(choice: Dictionary) -> void:
 	if _phase != Phase.CLOSE or _busy or _on_hold:
 		return
 	_busy = true
+	_note_player_action()
 	_tone_score = float(choice.get("tone", 70.0))
 	if _tone_score < 50.0:
 		GameState.add_stress(4.0)
@@ -797,6 +895,8 @@ func _enter_grade() -> void:
 	_busy = false
 	_timing = false
 	_voice.stop()
+	if _beds:
+		_beds.stop_all()
 	_phase_label.text = "GRADE"
 	_phase_label.add_theme_color_override("font_color", AMBER)
 	_incoming_title.text = "CALL CLOSED"
@@ -821,6 +921,9 @@ func _on_next_pressed() -> void:
 
 
 func _compute_grade() -> Dictionary:
+	var ratio := 1.0
+	if _patience_max > 0.0:
+		ratio = clampf(_patience / _patience_max, 0.0, 1.0)
 	return _GradeRules.compose(_call, {
 		"greet_score": _greet_score,
 		"greet_note": _greet_note,
@@ -833,6 +936,13 @@ func _compute_grade() -> Dictionary:
 		"order_errors": _order_errors,
 		"tone_score": _tone_score,
 		"elapsed": _elapsed,
+		"info_tracked": true,
+		"info_relevant": _info_relevant,
+		"info_irrelevant": _info_irrelevant,
+		"info_need": _info_need,
+		"info_skipped": _info_skipped,
+		"patience_ratio": ratio,
+		"hung_up": _hung_up,
 	})
 
 
@@ -894,12 +1004,16 @@ func _begin_hold() -> void:
 	if _on_hold or _busy or _failed or not _phase_can_hold():
 		return
 	_on_hold = true
-	_hold_warned = false
-	var hold: Dictionary = _call.get("hold", {})
-	_patience_max = float(hold.get("patience", 20.0))
-	_patience = _patience_max
+	_note_player_action()
+	if not _hold_warned:
+		_hold_warned = true
+		var hold: Dictionary = _call.get("hold", {})
+		var warn := str(hold.get("text", "Hello?"))
+		_speak_line(str(hold.get("line_id", "")), warn)
 	_ensure_minigame()
 	_minigame.begin()
+	if _beds:
+		_beds.play_hold()
 	_phase_label.text = "ON HOLD"
 	_phase_label.add_theme_color_override("font_color", AMBER)
 	_set_dialogue("[color=#e0a030]On hold. Sort the side queue — it eases stress slowly, and the call clock keeps running.[/color]")
@@ -913,6 +1027,8 @@ func _end_hold(forced: bool) -> void:
 	if not _on_hold:
 		return
 	_on_hold = false
+	if _beds:
+		_beds.stop_hold()
 	if _minigame:
 		_minigame.end_round()
 	SecondDisplay.detach_hold()
@@ -937,6 +1053,8 @@ func _silent_end_hold() -> void:
 		_minigame.end_round()
 	SecondDisplay.detach_hold()
 	_park_minigame()
+	if _beds:
+		_beds.stop_hold()
 	if _hold_panel:
 		_hold_panel.visible = false
 
@@ -1016,9 +1134,424 @@ func _phase_can_hold() -> bool:
 	return (
 		_phase == Phase.GREET
 		or _phase == Phase.NAME_CHECK
+		or _phase == Phase.INTAKE
 		or _phase == Phase.DIAGNOSE
 		or _phase == Phase.RESOLVE
 	)
+
+
+func _note_player_action() -> void:
+	_idle_sec = 0.0
+
+
+func _roll_caller_id() -> void:
+	var shift: Dictionary = {}
+	var shift_path := GameState.shift_file()
+	if FileAccess.file_exists(shift_path):
+		shift = _CallData.read_json(shift_path)
+	var percent := UserSettings.effective_caller_id_percent(shift)
+	var roll := caller_id_roll
+	if roll < 0.0:
+		roll = randf()
+	_preidentified = _CallSession.preidentified(percent, roll)
+
+
+func _init_patience() -> void:
+	_patience_profile = _CallSession.patience_of(_call)
+	_patience_max = float(_patience_profile.get("max", 100.0))
+	_patience = _patience_max
+	_idle_sec = 0.0
+	_impatience_fired.clear()
+	_refresh_patience_ui()
+
+
+func _patience_live() -> bool:
+	if fast_timers or _hung_up or not _timing:
+		return false
+	return (
+		_phase == Phase.GREET
+		or _phase == Phase.NAME_CHECK
+		or _phase == Phase.INTAKE
+		or _phase == Phase.DIAGNOSE
+		or _phase == Phase.RESOLVE
+		or _phase == Phase.CLOSE
+	)
+
+
+func _tick_patience(delta: float) -> void:
+	if not _busy and not _on_hold:
+		_idle_sec += delta
+	var rate: float = _CallSession.drain_per_sec(_patience_profile, _on_hold, _idle_sec)
+	_patience -= rate * delta
+	if _patience < 0.0:
+		_patience = 0.0
+	_check_impatience()
+	_refresh_patience_ui()
+	if _patience <= 0.0 and bool(_patience_profile.get("hangup", true)):
+		_hangup()
+
+
+func _check_impatience() -> void:
+	if _patience_max <= 0.0:
+		return
+	var ratio := _patience / _patience_max
+	var beats: Array = _call.get("impatience", [])
+	var worst: Dictionary = {}
+	var worst_at := 2.0
+	for item in beats:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var beat: Dictionary = item
+		var at := float(beat.get("at", 0.0))
+		var lid := str(beat.get("line_id", ""))
+		if lid == "" or lid in _impatience_fired:
+			continue
+		if ratio <= at and at < worst_at:
+			worst = beat
+			worst_at = at
+	if worst.is_empty():
+		return
+	for item2 in beats:
+		if typeof(item2) != TYPE_DICTIONARY:
+			continue
+		var beat2: Dictionary = item2
+		if float(beat2.get("at", 1.0)) >= worst_at:
+			var lid2 := str(beat2.get("line_id", ""))
+			if lid2 != "" and not (lid2 in _impatience_fired):
+				_impatience_fired.append(lid2)
+	var line := str(worst.get("text", ""))
+	_speak_line(str(worst.get("line_id", "")), line)
+	GameState.add_stress(3.0)
+	_pulse_stress()
+	if line != "":
+		_set_dialogue("[color=#e0a030][b]%s[/b] %s[/color]" % [_caller_short(), line])
+
+
+func _hangup() -> void:
+	if _hung_up or _phase == Phase.GRADE or _phase == Phase.DONE or _phase == Phase.BREAK:
+		return
+	_hung_up = true
+	_patience = 0.0
+	_timing = false
+	var snap := float(_patience_profile.get("snap_stress", 10.0))
+	if _on_hold:
+		_silent_end_hold()
+	if _voice:
+		_voice.stop()
+	if _beds:
+		_beds.stop_all()
+	GameState.add_stress(snap)
+	_pulse_stress()
+	if not _alive():
+		return
+	_set_dialogue("[color=#d94c4c][b]They hung up.[/b] Patience hit zero. This call is a miss.[/color]")
+	_enter_grade()
+
+
+func _refresh_patience_ui() -> void:
+	var ratio := 0.0
+	if _patience_max > 0.0:
+		ratio = clampf(_patience / _patience_max, 0.0, 1.0)
+	if _patience_bar:
+		_patience_bar.value = ratio * 100.0
+		var fill: StyleBoxFlat = _patience_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if fill:
+			if ratio <= 0.2:
+				fill.bg_color = DANGER
+			elif ratio <= 0.45:
+				fill.bg_color = AMBER
+			else:
+				fill.bg_color = ACCENT
+	if _patience_label:
+		_patience_label.text = "Patience %d" % int(round(ratio * 100.0))
+	if _on_hold:
+		_refresh_hold_ui()
+
+
+func _refresh_identity() -> void:
+	if _ticket_id == null:
+		return
+	_ticket_id.text = _public_ticket_id()
+	_ticket_caller.text = _public_caller()
+	_ticket_dept.text = _public_department()
+	_ticket_subject.text = _public_subject()
+	if _mood_label:
+		if _identity_open:
+			var vip := ""
+			if bool(_call.get("vip", false)):
+				vip = " · VIP"
+			_mood_label.text = "%s · %s%s" % [
+				str(_call.get("personality", "calm")).to_upper(),
+				str(_call.get("mood", "")),
+				vip,
+			]
+		elif _preidentified:
+			_mood_label.text = "Caller ID only — confirm the name"
+		else:
+			_mood_label.text = "Identity hidden"
+	_apply_portrait()
+	if _identity_open:
+		_apply_issue_icon()
+	elif _issue_icon:
+		_issue_icon.visible = false
+		if _issue_icon.get_parent():
+			_issue_icon.get_parent().visible = false
+	_refresh_knowledge()
+	_sync_second_display()
+
+
+func _refresh_knowledge() -> void:
+	if _sop_view == null:
+		return
+	var body: String = _CallSession.knowledge_bbcode(
+		_call,
+		_identity_open,
+		_preidentified,
+		_clues,
+		_causes_unlocked,
+		_info_relevant,
+		_info_need
+	)
+	if _causes_unlocked:
+		body += "\n" + _CallData.sop_bbcode(_call)
+	_sop_view.text = body
+
+
+func _public_ticket_id() -> String:
+	if _call.is_empty():
+		return "NW-——"
+	if not _identity_open:
+		return "NW-inbound"
+	return str(_call.get("ticket_id", "NW-????"))
+
+
+func _public_caller() -> String:
+	if _call.is_empty():
+		return "—"
+	if _identity_open:
+		return str(_call.get("caller_name", "Caller"))
+	if _preidentified:
+		return "Likely %s" % str(_call.get("caller_name", "unknown"))
+	return "Unknown caller"
+
+
+func _public_department() -> String:
+	if not _identity_open:
+		if _preidentified:
+			return "Ext %s · unconfirmed" % str(_call.get("phone", "—"))
+		return "Directory locked"
+	var profile: Dictionary = _call.get("profile", {})
+	var title := str(profile.get("title", ""))
+	var dept := str(_call.get("department", "—"))
+	if title == "":
+		return dept
+	return "%s · %s" % [dept, title]
+
+
+func _public_subject() -> String:
+	if not _identity_open:
+		return "Issue hidden until you confirm the name"
+	if _clues.is_empty() and not _causes_unlocked:
+		return "Gathering details — %s" % str(_call.get("title", "call"))
+	return str(_call.get("subject", ""))
+
+
+func _enter_intake() -> void:
+	if not _alive():
+		return
+	var intake: Dictionary = _call.get("intake", {})
+	var questions: Array = intake.get("questions", [])
+	if questions.is_empty() or not _name_ok:
+		_info_skipped = not _name_ok
+		_causes_unlocked = questions.is_empty() and _name_ok
+		_enter_diagnose()
+		return
+	_phase = Phase.INTAKE
+	_busy = false
+	_info_need = int(intake.get("need", 3))
+	_phase_label.text = "INTAKE"
+	_phase_label.add_theme_color_override("font_color", ACCENT)
+	_set_dialogue("Ask what you need. Relevant answers fill the KB. A question that doesn't help costs patience.\n\n[color=#8a9ba8]%d relevant answer%s unlock the cause list.[/color]" % [
+		_info_need,
+		"" if _info_need == 1 else "s",
+	])
+	_rebuild_intake_choices()
+	_show_phase_widgets()
+	_refresh_knowledge()
+	_sync_second_display()
+	if _ask_edit:
+		_ask_edit.grab_focus()
+
+
+func _rebuild_intake_choices() -> void:
+	_clear_container(_choices)
+	var intake: Dictionary = _call.get("intake", {})
+	var questions: Array = intake.get("questions", [])
+	for item in questions:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var q: Dictionary = item
+		var qid := str(q.get("id", ""))
+		if qid in _asked_ids:
+			continue
+		var btn := Button.new()
+		btn.text = str(q.get("prompt", "Ask"))
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 36)
+		_style_choice_button(btn)
+		var captured: Dictionary = q
+		btn.pressed.connect(func() -> void: _on_intake_question(captured))
+		_choices.add_child(btn)
+	var done := Button.new()
+	done.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	done.size_flags_horizontal = SIZE_EXPAND_FILL
+	done.custom_minimum_size = Vector2(0, 36)
+	_style_ghost_button(done)
+	if _causes_unlocked:
+		done.text = "Causes unlocked — diagnose"
+	else:
+		done.text = "Diagnose anyway (cause list stays vague)"
+	done.pressed.connect(_finish_intake)
+	_choices.add_child(done)
+
+
+func _on_ask_submit() -> void:
+	if _phase != Phase.INTAKE or _busy or _on_hold:
+		return
+	var intake: Dictionary = _call.get("intake", {})
+	var questions: Array = intake.get("questions", [])
+	var matched: Dictionary = _CallSession.match_question(_ask_edit.text if _ask_edit else "", questions, _asked_ids)
+	if matched.is_empty():
+		_note_player_action()
+		_patience -= float(_patience_profile.get("irrelevant_hit", 8.0)) * 0.5
+		if _patience < 0.0:
+			_patience = 0.0
+		_refresh_patience_ui()
+		_set_dialogue("[color=#e0a030]They didn't catch that. Try one of the questions, or type something closer.[/color]")
+		if _ask_edit:
+			_ask_edit.text = ""
+		if _patience <= 0.0:
+			_hangup()
+		return
+	_on_intake_question(matched)
+
+
+func _on_intake_question(question: Dictionary) -> void:
+	if _phase != Phase.INTAKE or _busy or _on_hold or _hung_up:
+		return
+	var qid := str(question.get("id", ""))
+	if qid in _asked_ids:
+		return
+	_busy = true
+	_note_player_action()
+	_asked_ids.append(qid)
+	var relevant := bool(question.get("relevant", false))
+	var reply := str(question.get("answer", "…"))
+	var line_id := str(question.get("line_id", ""))
+	if relevant:
+		_info_relevant += 1
+		var clue := str(question.get("clue", ""))
+		if clue != "":
+			_clues.append(clue)
+		if _info_relevant >= _info_need:
+			_causes_unlocked = true
+	else:
+		_info_irrelevant += 1
+		var hit := float(question.get("patience_cost", 0.0))
+		if hit <= 0.0:
+			hit = float(_patience_profile.get("irrelevant_hit", 12.0))
+		_patience -= hit
+		if _patience < 0.0:
+			_patience = 0.0
+		GameState.add_stress(2.0)
+		_pulse_stress()
+	_speak_line(line_id, reply)
+	var tint := ACCENT if relevant else AMBER
+	_set_dialogue("[color=#%s][b]%s[/b] %s[/color]" % [tint.to_html(false), _caller_short(), reply])
+	_refresh_patience_ui()
+	_refresh_knowledge()
+	_show_phase_widgets()
+	await _pause(0.65)
+	if not _alive() or _hung_up:
+		return
+	if _patience <= 0.0:
+		_hangup()
+		return
+	_busy = false
+	if _ask_edit:
+		_ask_edit.text = ""
+	_rebuild_intake_choices()
+	_show_phase_widgets()
+	_sync_second_display()
+
+
+func _finish_intake() -> void:
+	if _phase != Phase.INTAKE or _busy or _on_hold:
+		return
+	_note_player_action()
+	_enter_diagnose()
+
+
+func start_break() -> void:
+	_phase = Phase.BREAK
+	_busy = false
+	_timing = false
+	_break_sent = false
+	_silent_end_hold()
+	if _voice:
+		_voice.stop()
+	if _beds:
+		_beds.stop_all()
+	if fast_timers:
+		GameState.relieve_stress(_CallSession.BREAK_STRESS_PER_SEC)
+		_break_left = 0.0
+		call_deferred("_finish_break")
+	else:
+		_break_left = _CallSession.BREAK_SECONDS
+	if _phase_label:
+		_phase_label.text = "BREAK"
+		_phase_label.add_theme_color_override("font_color", ACCENT)
+	_set_dialogue("[color=#8a9ba8]The queue is quiet. Stress eases a little while you wait. Ready skips the rest.[/color]")
+	_show_break_text()
+	_show_phase_widgets()
+	_sync_second_display()
+
+
+func _tick_break(delta: float) -> void:
+	if _break_sent:
+		return
+	var step := delta
+	if step > _break_left:
+		step = _break_left
+	_break_left -= delta
+	if step > 0.0:
+		GameState.relieve_stress(_CallSession.BREAK_STRESS_PER_SEC * step)
+	_show_break_text()
+	if _break_left <= 0.0:
+		_finish_break()
+
+
+func _show_break_text() -> void:
+	var secs := 0
+	if _break_left > 0.0:
+		secs = int(ceil(_break_left))
+	if _break_label:
+		_break_label.text = "Next call in %ds" % secs
+
+
+func _finish_break() -> void:
+	if _break_sent:
+		return
+	_break_sent = true
+	_break_left = 0.0
+	break_finished.emit()
+
+
+func _on_ready_pressed() -> void:
+	if _phase != Phase.BREAK or _break_sent:
+		return
+	_finish_break()
 
 
 func _phase_label_for_phase() -> void:
@@ -1031,6 +1564,8 @@ func _phase_label_for_phase() -> void:
 			_phase_label.text = "GREET"
 		Phase.NAME_CHECK:
 			_phase_label.text = "NAME CHECK"
+		Phase.INTAKE:
+			_phase_label.text = "INTAKE"
 		Phase.DIAGNOSE:
 			_phase_label.text = "DIAGNOSE"
 		Phase.RESOLVE:
@@ -1039,6 +1574,8 @@ func _phase_label_for_phase() -> void:
 			_phase_label.text = "CLOSE"
 		Phase.GRADE:
 			_phase_label.text = "GRADE"
+		Phase.BREAK:
+			_phase_label.text = "BREAK"
 		_:
 			_phase_label.text = "DONE"
 
@@ -1049,8 +1586,12 @@ func _show_phase_widgets() -> void:
 		_greet_row.visible = live and _phase == Phase.GREET and not _busy
 	if _name_row:
 		_name_row.visible = live and _phase == Phase.NAME_CHECK and not _busy
+	if _ask_row:
+		_ask_row.visible = live and _phase == Phase.INTAKE and not _busy
 	if _choices:
-		_choices.visible = live and not _busy and (_phase == Phase.DIAGNOSE or _phase == Phase.CLOSE)
+		_choices.visible = live and not _busy and (
+			_phase == Phase.DIAGNOSE or _phase == Phase.CLOSE or _phase == Phase.INTAKE
+		)
 	if _checklist:
 		_checklist.visible = live and _phase == Phase.RESOLVE and not _busy
 	if _escalate_btn:
@@ -1059,6 +1600,10 @@ func _show_phase_widgets() -> void:
 		_grade_panel.visible = _phase == Phase.GRADE and not _failed
 	if _next_btn:
 		_next_btn.visible = _phase == Phase.GRADE and not _failed
+	if _break_panel:
+		_break_panel.visible = _phase == Phase.BREAK and not _failed
+	if _ready_btn:
+		_ready_btn.visible = _phase == Phase.BREAK and not _failed
 	if _hold_btn:
 		_hold_btn.visible = live and not _busy and _phase_can_hold()
 	if _hold_panel:
@@ -1127,8 +1672,18 @@ func _on_mic_status(_active: bool, message: String) -> void:
 
 
 func _on_mic_transcript(text: String) -> void:
-	if text.strip_edges() != "" and _phase == Phase.NAME_CHECK and _name_edit:
-		_name_edit.text = text.strip_edges()
+	var heard := text.strip_edges()
+	if heard == "":
+		return
+	if _phase == Phase.GREET and _greet_edit:
+		_greet_edit.text = heard
+		_greet_edit.grab_focus()
+	elif _phase == Phase.NAME_CHECK and _name_edit:
+		_name_edit.text = heard
+		_name_edit.grab_focus()
+	elif _phase == Phase.INTAKE and _ask_edit:
+		_ask_edit.text = heard
+		_ask_edit.grab_focus()
 
 
 func _on_recording_changed(is_recording: bool) -> void:
@@ -1202,6 +1757,11 @@ func _build_top_bar() -> Control:
 	mid.size_flags_horizontal = SIZE_EXPAND_FILL
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 14)
+	_day_chip = Label.new()
+	_day_chip.text = "MONDAY"
+	_day_chip.add_theme_font_size_override("font_size", 14)
+	_day_chip.add_theme_color_override("font_color", ACCENT)
+	mid.add_child(_day_chip)
 	_queue_label = Label.new()
 	_queue_label.text = "Call 1/8"
 	_queue_label.add_theme_font_size_override("font_size", 14)
@@ -1466,6 +2026,26 @@ func _build_ticket_panel() -> Control:
 	_ticket_subject.add_theme_font_size_override("font_size", 13)
 	_ticket_subject.add_theme_color_override("font_color", TEXT)
 	v.add_child(_ticket_subject)
+	_patience_label = Label.new()
+	_patience_label.text = "Patience"
+	_patience_label.add_theme_font_size_override("font_size", 11)
+	_patience_label.add_theme_color_override("font_color", MUTED)
+	v.add_child(_patience_label)
+	_patience_bar = ProgressBar.new()
+	_patience_bar.min_value = 0
+	_patience_bar.max_value = 100
+	_patience_bar.value = 100
+	_patience_bar.show_percentage = false
+	_patience_bar.custom_minimum_size = Vector2(0, 10)
+	var pfill := StyleBoxFlat.new()
+	pfill.bg_color = ACCENT
+	pfill.set_corner_radius_all(2)
+	var ptrack := StyleBoxFlat.new()
+	ptrack.bg_color = Color("121820")
+	ptrack.set_corner_radius_all(2)
+	_patience_bar.add_theme_stylebox_override("fill", pfill)
+	_patience_bar.add_theme_stylebox_override("background", ptrack)
+	v.add_child(_patience_bar)
 	var kb := Label.new()
 	kb.text = "KB / SOP"
 	kb.add_theme_font_size_override("font_size", 11)
@@ -1565,6 +2145,21 @@ func _build_call_panel() -> Control:
 	submit.pressed.connect(_on_name_submit)
 	_name_row.add_child(submit)
 	v.add_child(_name_row)
+	_ask_row = HBoxContainer.new()
+	_ask_row.visible = false
+	_ask_row.add_theme_constant_override("separation", 8)
+	_ask_edit = LineEdit.new()
+	_ask_edit.placeholder_text = "Or type a question"
+	_ask_edit.size_flags_horizontal = SIZE_EXPAND_FILL
+	_ask_edit.text_submitted.connect(func(_t: String) -> void: _on_ask_submit())
+	_style_line_edit(_ask_edit)
+	_ask_row.add_child(_ask_edit)
+	var ask_btn := Button.new()
+	ask_btn.text = "Ask"
+	_style_primary_button(ask_btn)
+	ask_btn.pressed.connect(_on_ask_submit)
+	_ask_row.add_child(ask_btn)
+	v.add_child(_ask_row)
 	_choices = VBoxContainer.new()
 	_choices.visible = false
 	_choices.add_theme_constant_override("separation", 6)
@@ -1635,6 +2230,40 @@ func _build_call_panel() -> Control:
 	_style_primary_button(_next_btn)
 	_next_btn.pressed.connect(_on_next_pressed)
 	v.add_child(_next_btn)
+	_break_panel = _panel_container()
+	_break_panel.visible = false
+	var bmargin := MarginContainer.new()
+	bmargin.add_theme_constant_override("margin_left", 12)
+	bmargin.add_theme_constant_override("margin_right", 12)
+	bmargin.add_theme_constant_override("margin_top", 10)
+	bmargin.add_theme_constant_override("margin_bottom", 10)
+	_break_panel.add_child(bmargin)
+	var break_box := VBoxContainer.new()
+	break_box.add_theme_constant_override("separation", 6)
+	bmargin.add_child(break_box)
+	var break_title := Label.new()
+	break_title.text = "BETWEEN CALLS"
+	break_title.add_theme_font_size_override("font_size", 12)
+	break_title.add_theme_color_override("font_color", ACCENT)
+	break_box.add_child(break_title)
+	_break_label = Label.new()
+	_break_label.text = "Next call in 15s"
+	_break_label.add_theme_font_size_override("font_size", 20)
+	_break_label.add_theme_color_override("font_color", TEXT)
+	break_box.add_child(_break_label)
+	var break_note := Label.new()
+	break_note.text = "Stress eases while you wait."
+	break_note.add_theme_font_size_override("font_size", 12)
+	break_note.add_theme_color_override("font_color", MUTED)
+	break_box.add_child(break_note)
+	v.add_child(_break_panel)
+	_ready_btn = Button.new()
+	_ready_btn.visible = false
+	_ready_btn.text = "  Ready  "
+	_ready_btn.custom_minimum_size = Vector2(0, 40)
+	_style_primary_button(_ready_btn)
+	_ready_btn.pressed.connect(_on_ready_pressed)
+	v.add_child(_ready_btn)
 	return panel
 
 
@@ -1715,7 +2344,7 @@ func _build_av_panel() -> Control:
 	_mic_toggle.toggled.connect(_on_mic_toggled)
 	v.add_child(_mic_toggle)
 	var note := Label.new()
-	note.text = "Camera and mic are optional. The keyboard always works. Hold is on the call panel."
+	note.text = "Camera and mic are optional. The keyboard always works. Hold V to talk, or Space when you are not typing."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_font_size_override("font_size", 10)
 	note.add_theme_color_override("font_color", MUTED)
@@ -1893,6 +2522,8 @@ func _on_shift_failed() -> void:
 	_phase = Phase.DONE
 	if _voice:
 		_voice.stop()
+	if _beds:
+		_beds.stop_all()
 	if _minigame and is_instance_valid(_minigame):
 		_minigame.end_round()
 	SecondDisplay.detach_hold()
