@@ -4,7 +4,7 @@ Workplace comedy helpdesk. Monday and Tuesday on Northwave Floor 2: take the cal
 
 **Design reference:** [THESIS.md](THESIS.md) — pillars, the current slice, and later milestones. Future features follow that document.
 
-**Engine:** Godot 4 · **Current slice (`0.6.0-monitors`):** Monday (8 calls), Tuesday (8 harder calls), and three games on a second monitor. Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
+**Engine:** Godot 4 · **Current slice (`0.7.0-helpnow`):** Monday (8 calls), Tuesday (8 harder calls), three games on a second monitor, and the HelpNow desk. Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
 
 ## Requirements
 
@@ -34,9 +34,14 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 | Key / control | What it does |
 |---------------|----------------|
 | Type in the line | Greeting, name, and free-typed questions. Always available. |
+| **1–4** | Pick the question, cause, step, or close with that number. |
+| **Enter** | Send the line you are typing, or confirm choice 1. On a ringing call it accepts. |
+| **H** | Hold, when the caller is on the line and you are not typing. |
+| **G** | Open or close the daily goals list and the tip of the day. |
+| **Ctrl+K** | Focus the search box. It filters the work notes. |
 | **Hold V** (default) | Push-to-talk. The transcript fills the current field. You still press the button to send it. |
 | **Hold Space** | Also push-to-talk, unless a text field is focused (then Space types). Turn this off in Settings. |
-| **Esc** | Settings: volumes, mic, push-to-talk key, caller-ID percent, one window or two screens. Also on the title screen. |
+| **Esc** | Settings: theme, layout, volumes, mic, push-to-talk key, caller-ID percent, one window or two screens. Also on the title screen. While you are moving widgets, Esc cancels. |
 | **Tab** | Slide between the desk and the second monitor. Does nothing while you are typing. On two screens it reminds you the games are on the other display. |
 | **Ready** | Skip the 15-second gap between calls. |
 | **Hold** | Put the caller on the desk sorter. Hold music plays until you return. |
@@ -44,7 +49,27 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 | **WASD** or arrows | Walk in Saucer Rampage. The mouse aims. The gun fires on its own. |
 | **N** | Call the next tower-defense wave early, while that game is on screen. |
 
-Settings persist in `user://settings.cfg` (master / ring / music / voice, input device, push-to-talk, Python interpreter, caller-ID override, monitor mode). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
+Settings persist in `user://settings.cfg` (theme, layout, master / ring / music / voice, input device, push-to-talk, Python interpreter, caller-ID override, monitor mode). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
+
+### HelpNow desk
+
+The main screen is an original ITSM workspace for Northwave Corp. The brand on the window is **HelpNow**, with the subtitle Service Operations Workspace. There is no real vendor logo. The title bar has the current ticket, Queue (with a waiting count), Knowledge Base, and Second monitor. Under that: search, calls waiting, the day and call number, the shift clock, the bank against the $3,000,000 goal, daily goals, Edit layout, and a theme button.
+
+The call progress line is Greet, Identify, Gather info, Diagnose, Fix, Close. The left column is the caller (portrait, name, department, duration, patience, Hold, Escalate, and the mic) with the knowledge panel under it. Facts you just heard pick up a NEW mark. Causes you have ruled out are struck through after you pick one. Fix steps stay locked until the diagnosis. The center is the incident form, the work notes, and the numbered choices. The right column is a compact stress meter and the queue. A shortcut bar sits on the bottom.
+
+Until the typed name matches, the portrait is a question mark, the caller is **Unknown caller**, and the department and issue stay hidden.
+
+**Daily goals** are a readout, not extra pay. The list is three calls without a D, finishing the last call under 70 stress, and closing the queue. The bank still updates only at clock-out. The tip of the day rotates with the day index.
+
+### Themes
+
+Light, Dark, and Help Desk '98 are Godot Theme resources built from the mockup color tokens. Help Desk '98 uses a teal desktop, silver bevels, navy title bars, and segmented meters. Pixelify Sans is the retro heading face. Inter and JetBrains Mono are the other faces. DejaVu Sans is the '98 body face. Licenses are in `assets/fonts/`.
+
+The header button cycles the three themes. Settings has the same three buttons. The choice is `appearance/theme` in `user://settings.cfg` and it applies immediately.
+
+### Edit layout
+
+**Edit layout** puts drag handles and dashed outlines on Call, Knowledge, Incident, Stress, and Queue. Drop zones highlight while you drag. Presets are Default, Caller left, Caller right, and Compact. Reset to default, Cancel, and Done are on the edit bar. Esc cancels. The arrangement is `layout` in `user://settings.cfg` (preset, compact, and the three columns). A broken save opens as Default. The window stretches from 1280×720 through 4K with the project's canvas-items expand mode, and the three columns keep their stretch ratios.
 
 ### Second monitor
 
@@ -162,7 +187,8 @@ Details: `audio/calls/password_purge/README.md`.
 ```
 project.godot
 scenes/                 # main, shift_start, desk_hud
-scripts/                # desk, grades, pay, voice, second monitor, hold sorter
+scripts/                # desk, HelpNow view, themes, grades, pay, voice, second monitor, hold sorter
+assets/fonts/           # Inter, JetBrains Mono, Pixelify Sans, DejaVu, with license files
 scripts/minigames/       # slicer, saucer arena, tower defense
 data/shift_monday.json   # 8-call queue + bench
 data/shift_tuesday.json  # next morning, 8 harder calls

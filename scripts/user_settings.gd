@@ -8,6 +8,10 @@ const SECTION := "display"
 const AUDIO := "audio"
 const INPUT := "input"
 const GAME := "game"
+const APPEARANCE := "appearance"
+const LAYOUT := "layout"
+const _DeskTheme = preload("res://scripts/desk_theme.gd")
+const _DeskLayout = preload("res://scripts/desk_layout.gd")
 
 var second_window_enabled: bool = false
 var second_screen_index: int = 0
@@ -29,6 +33,12 @@ var python_path: String = ""
 ## When false, the shift file's caller_id_percent is the source of truth (0 today).
 var caller_id_override: bool = false
 var caller_id_percent: float = 0.0
+var theme_id: String = "dark"
+var layout_preset: String = "default"
+var layout_compact: bool = false
+var layout_left: String = "call,knowledge"
+var layout_center: String = "incident"
+var layout_right: String = "stress,queue"
 
 
 func _ready() -> void:
@@ -65,6 +75,12 @@ func load_from_disk() -> void:
 	python_path = str(cfg.get_value(INPUT, "python_path", ""))
 	caller_id_override = bool(cfg.get_value(GAME, "caller_id_override", false))
 	caller_id_percent = float(cfg.get_value(GAME, "caller_id_percent", 0.0))
+	theme_id = _DeskTheme.normalize(str(cfg.get_value(APPEARANCE, "theme", "dark")))
+	layout_preset = str(cfg.get_value(LAYOUT, "preset", "default"))
+	layout_compact = bool(cfg.get_value(LAYOUT, "compact", false))
+	layout_left = str(cfg.get_value(LAYOUT, "left", "call,knowledge"))
+	layout_center = str(cfg.get_value(LAYOUT, "center", "incident"))
+	layout_right = str(cfg.get_value(LAYOUT, "right", "stress,queue"))
 	_clamp_screen_index()
 	_clamp_volumes()
 
@@ -92,6 +108,12 @@ func save_to_disk() -> void:
 	cfg.set_value(INPUT, "python_path", python_path)
 	cfg.set_value(GAME, "caller_id_override", caller_id_override)
 	cfg.set_value(GAME, "caller_id_percent", caller_id_percent)
+	cfg.set_value(APPEARANCE, "theme", theme_id)
+	cfg.set_value(LAYOUT, "preset", layout_preset)
+	cfg.set_value(LAYOUT, "compact", layout_compact)
+	cfg.set_value(LAYOUT, "left", layout_left)
+	cfg.set_value(LAYOUT, "center", layout_center)
+	cfg.set_value(LAYOUT, "right", layout_right)
 	cfg.save(PATH)
 	apply_audio()
 	settings_changed.emit()
@@ -206,6 +228,33 @@ func set_ptt_space(enabled: bool, persist: bool = true) -> void:
 		save_to_disk()
 	else:
 		settings_changed.emit()
+
+
+func set_theme_id(id: String, persist: bool = true) -> void:
+	var cleaned := _DeskTheme.normalize(id)
+	if theme_id == cleaned:
+		return
+	theme_id = cleaned
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_layout(preset: String, compact: bool, left: String, center: String, right: String, persist: bool = true) -> void:
+	layout_preset = preset
+	layout_compact = compact
+	layout_left = left
+	layout_center = center
+	layout_right = right
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func layout_state() -> Dictionary:
+	return _DeskLayout.sanitize(layout_preset, layout_compact, layout_left, layout_center, layout_right)
 
 
 func set_caller_id_percent(percent: float, persist: bool = true) -> void:

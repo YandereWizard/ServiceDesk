@@ -22,6 +22,12 @@ func _run() -> void:
 	var snap_split := UserSettings.monitor_split
 	var snap_screen := UserSettings.second_screen_index
 	var snap_chosen := UserSettings.screen_chosen
+	var snap_theme := UserSettings.theme_id
+	var snap_preset := UserSettings.layout_preset
+	var snap_compact := UserSettings.layout_compact
+	var snap_left := UserSettings.layout_left
+	var snap_center := UserSettings.layout_center
+	var snap_right := UserSettings.layout_right
 	errors += _test_rules()
 	errors += _test_files()
 	errors += _test_voice_guard()
@@ -33,6 +39,8 @@ func _run() -> void:
 	errors += _test_stt()
 	errors += await _test_minigames()
 	errors += _test_economy()
+	errors += _test_themes()
+	errors += await _test_shell()
 	GameState.bank = snap_bank
 	GameState.days_completed = snap_days
 	GameState.day_index = snap_index
@@ -47,6 +55,12 @@ func _run() -> void:
 	UserSettings.monitor_split = snap_split
 	UserSettings.second_screen_index = snap_screen
 	UserSettings.screen_chosen = snap_chosen
+	UserSettings.theme_id = snap_theme
+	UserSettings.layout_preset = snap_preset
+	UserSettings.layout_compact = snap_compact
+	UserSettings.layout_left = snap_left
+	UserSettings.layout_center = snap_center
+	UserSettings.layout_right = snap_right
 	UserSettings.save_to_disk()
 	print("SMOKE_ERRORS %d" % errors)
 	# The audio server drops the last clips a few frames after the player stops.
@@ -692,6 +706,99 @@ func _test_break() -> int:
 		desk._voice.stop()
 	desk.queue_free()
 	await get_tree().process_frame
+	return 0
+
+
+func _test_themes() -> int:
+	var theme_script = preload("res://scripts/desk_theme.gd")
+	for id in ["light", "dark", "win98"]:
+		var theme: Theme = theme_script.build(id)
+		if theme == null or theme.default_font == null:
+			push_error("theme %s failed to build" % id)
+			return 1
+	return 0
+
+
+func _test_shell() -> int:
+	UserSettings.set_layout("nope", false, "bogus", "also", "no", false)
+	var healed: Dictionary = UserSettings.layout_state()
+	if str(healed.get("preset", "")) != "default":
+		push_error("invalid layout did not fall back to default")
+		return 1
+	if str((healed.get("left", []) as Array)[0]) != "call":
+		push_error("default layout lost the call widget")
+		return 1
+	GameState.begin_day({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+	})
+	var scene: PackedScene = load("res://scenes/desk_hud.tscn")
+	var desk: DeskHud = scene.instantiate() as DeskHud
+	if desk == null:
+		push_error("shell desk failed to instance")
+		return 1
+	desk.fast_timers = true
+	add_child(desk)
+	await get_tree().process_frame
+	if desk.column_of("call") != "left" or desk.column_of("incident") != "center" or desk.column_of("stress") != "right":
+		return _fail(desk, "default columns")
+	desk.apply_preset("caller_right")
+	if desk.column_of("call") != "right" or desk.column_of("knowledge") != "right" or desk.column_of("stress") != "left":
+		return _fail(desk, "caller right preset")
+	desk.apply_preset("compact")
+	if desk.column_of("call") != "left" or not desk._view._compact:
+		return _fail(desk, "compact preset")
+	desk.apply_preset("caller_left")
+	if desk.column_of("call") != "left" or desk._view._preset != "caller_left":
+		return _fail(desk, "caller left preset")
+	for theme_id in ["light", "dark", "win98"]:
+		UserSettings.set_theme_id(theme_id, false)
+		if desk._view._theme_applied != theme_id:
+			return _fail(desk, "theme %s" % theme_id)
+		if desk._duration_meter == null:
+			return _fail(desk, "duration meter")
+		var segmented: bool = desk._duration_meter.segmented
+		if theme_id == "win98" and not segmented:
+			return _fail(desk, "win98 segments")
+		if theme_id != "win98" and segmented:
+			return _fail(desk, "segments on %s" % theme_id)
+	desk.open_edit_layout()
+	if not desk._editing:
+		return _fail(desk, "edit layout did not open")
+	desk.place_widget("call", "right", 0)
+	if desk.column_of("call") != "right":
+		return _fail(desk, "drag place call")
+	desk.commit_layout()
+	if desk._editing:
+		return _fail(desk, "edit layout stayed open")
+	var saved: Dictionary = UserSettings.layout_state()
+	if desk.column_of("call") != "right" or str(saved.get("preset", "")) == "default":
+		return _fail(desk, "committed layout")
+	UserSettings.set_layout("broken", true, "call,call", "", "", false)
+	if desk.column_of("call") != "left":
+		return _fail(desk, "saved garbage layout")
+	desk.set_queue_info(1, 1, true)
+	desk.start_call("res://data/calls/password_priya.json")
+	desk._on_accept_pressed()
+	desk._greet_edit.text = "Hi, how can I help?"
+	desk._on_greet_submit()
+	if not await _wait_phase(desk, DeskHud.Phase.NAME_CHECK):
+		return _fail(desk, "shell name phase")
+	if desk._identity_open:
+		return _fail(desk, "shell identity opened early")
+	if desk._caller_name_label == null or desk._caller_name_label.text != "Unknown caller":
+		return _fail(desk, "unknown caller label")
+	if desk._dept_label == null or not str(desk._dept_label.text).to_lower().contains("hidden"):
+		return _fail(desk, "department hidden")
+	if desk._issue_label == null or not str(desk._issue_label.text).contains("Hidden"):
+		return _fail(desk, "issue hidden")
+	if desk._portrait_initials == null or desk._portrait_initials.text != "?":
+		return _fail(desk, "question portrait")
+	if desk._name_edit == null or not desk._name_row.visible:
+		return _fail(desk, "name field")
+	_drop(desk)
 	return 0
 
 
