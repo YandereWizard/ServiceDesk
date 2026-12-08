@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "vpn_alex",
+  "call_type": "vpn",
+  "title": "VPN Drop",
+  "ticket_id": "NW-12108",
+  "caller_name": "Alex Nguyen",
+  "caller_id": "alex_nguyen",
+  "department": "Field Engineering",
+  "subject": "VPN dies when the shared drive opens",
+  "difficulty": "easy",
+  "target_seconds": 90,
+  "personality": "calm",
+  "mood": "steady",
+  "voice": "AI",
+  "voice_dir": "calm/vpn",
+  "stress_passive": 0.035,
+  "overtime_stress": 0.28,
+  "sop": {
+    "kb_id": "NW-KB-NET-03",
+    "title": "VPN drops, Wi-Fi is fine",
+    "lines": [
+      "If a browser can reach the portal, it is not their password.",
+      "Root cause to pick: a stale VPN profile, often cloned from an old image.",
+      "Then, in order:",
+      "1. Confirm the profile on the ticket (Northwave-Field), not the autoconnected one.",
+      "2. Forget the stale profile and import the current Northwave profile.",
+      "3. Reconnect and have them open the shared drive once."
+    ],
+    "warn": "Resetting the password and keeping the old profile makes the next call worse."
+  },
+  "grade_roast": {
+    "S": "Lead: Clean ticket. The caller sounded like a person at the end. Rare.",
+    "A": "Lead: Solid close. QA would sign this without a meeting.",
+    "B": "Lead: It got fixed. The path there was a little scenic.",
+    "C": "Lead: Closed, with notes. Several notes.",
+    "D": "Lead: We survived. The runbook did not."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hi. I'm at the satellite office and the VPN drops every time I open the shared drive. Wi-Fi itself looks fine.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "Caller name is on the ticket. Type it exactly. Spelling counts.",
+    "wrong_reply": "Not quite. Check the spelling on the requestor.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "That's me. Thanks for pulling the right ticket.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 8
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Hello. Glad I reached the desk.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "I can call back if this is a bad time. The VPN won't fix itself, though.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "Wi-Fi works. The VPN drops when the share opens. KB says a stale profile, not their password.",
+    "choices": [
+      {
+        "id": "profile",
+        "text": "Stale VPN profile cloned from an old image. Forget it and use the current one.",
+        "correct": true,
+        "reply": "The VPN profile. I did clone it from a laptop we retired. That might be the whole story.",
+        "line_id": "diagnose_profile",
+        "stress": 0
+      },
+      {
+        "id": "password",
+        "text": "Their password is wrong. Reset it and have them retry the old profile.",
+        "correct": false,
+        "reply": "I can sign into the portal in a browser. It's specifically the tunnel that dies.",
+        "line_id": "diagnose_password",
+        "stress": 8
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "KB order: identify the profile, replace it, prove the share opens. Escalating skips the fix.",
+    "steps": [
+      {
+        "id": "confirm",
+        "text": "Confirm the profile name on the ticket, not whichever one autoconnected."
+      },
+      {
+        "id": "forget",
+        "text": "Forget the stale profile and import the current Northwave VPN profile."
+      },
+      {
+        "id": "share",
+        "text": "Reconnect and have them open the shared drive once."
+      }
+    ],
+    "wrong_order_stress": 6,
+    "success_reply": "Tunnel is up. Shared drive just enumerated. We're good.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to Tier 2",
+    "correct": false,
+    "reply": "If network engineering wants it, I'll keep the error text on screen.",
+    "line_id": "escalate",
+    "stress": 6
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thanks. I'll forget the old profile so I don't helpfully reimport it.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Appreciate it. I'll save the new profile and get back to the share.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "All right. I'll ping the drive once more and get back to work.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Checking in. Still on the line.",
+    "patience": 26,
+    "drain": 0.7,
+    "snap_stress": 8
+  }
+}

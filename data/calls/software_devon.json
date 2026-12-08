@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "software_devon",
+  "call_type": "software",
+  "title": "Software Center",
+  "ticket_id": "NW-13058",
+  "caller_name": "Devon Park",
+  "caller_id": "devon_park",
+  "department": "Design",
+  "subject": "Approved design suite, please use the catalog",
+  "difficulty": "easy",
+  "target_seconds": 90,
+  "personality": "calm",
+  "mood": "precise",
+  "voice": "AI",
+  "voice_dir": "calm/software",
+  "stress_passive": 0.035,
+  "overtime_stress": 0.28,
+  "sop": {
+    "kb_id": "NW-KB-SW-05",
+    "title": "Approved software install",
+    "lines": [
+      "Only Software Center packages with an approved ticket. Nothing has been downloaded yet. Keep it that way.",
+      "Root cause to pick: catalog install. A forum build is never the fix.",
+      "Then, in order:",
+      "1. Confirm the license approval on the ticket.",
+      "2. Remove any unapproved installer or leftover setup.",
+      "3. Push the Software Center package and watch a signed-in launch."
+    ],
+    "warn": "Telling them to keep a forum executable fails the ticket even if the app opens."
+  },
+  "grade_roast": {
+    "S": "Lead: Clean ticket. The caller sounded like a person at the end. Rare.",
+    "A": "Lead: Solid close. QA would sign this without a meeting.",
+    "B": "Lead: It got fixed. The path there was a little scenic.",
+    "C": "Lead: Closed, with notes. Several notes.",
+    "D": "Lead: We survived. The runbook did not."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hello. I need the licensed design suite installed. The request is approved. I'd rather not grab a random build off the internet.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "Caller name is on the ticket. Type it exactly. Spelling counts.",
+    "wrong_reply": "That's not the name on the approval. Let's start over.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Correct. Thanks for confirming before you push anything.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 8
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Good morning. I have the ticket number if you need it.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "I'll stay polite if you will. The request is already approved.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "Approved install, nothing downloaded yet. KB says push the catalog package. A forum build is the wrong call.",
+    "choices": [
+      {
+        "id": "catalog",
+        "text": "Deploy the approved Software Center package. Remove any unapproved installer first.",
+        "correct": true,
+        "reply": "Software Center, approved package. That's the one.",
+        "line_id": "diagnose_catalog",
+        "stress": 0
+      },
+      {
+        "id": "forum",
+        "text": "Have them download the same app from a forum mirror so you can skip the catalog.",
+        "correct": false,
+        "reply": "I didn't download anything. Please don't aim this at a problem I don't have.",
+        "line_id": "diagnose_forum",
+        "stress": 8
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "KB order. Do not skip the removal step if a stray installer exists.",
+    "steps": [
+      {
+        "id": "approval",
+        "text": "Confirm the ticket shows an approved license for the design suite."
+      },
+      {
+        "id": "remove",
+        "text": "Remove any unapproved installer or leftover setup file."
+      },
+      {
+        "id": "push",
+        "text": "Push the Software Center package and watch it launch signed in."
+      }
+    ],
+    "wrong_order_stress": 6,
+    "success_reply": "It launched and signed in with my work account. Exactly what I needed.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to Tier 2",
+    "correct": false,
+    "reply": "If packaging has to bless it first, I'll wait for the proper queue.",
+    "line_id": "escalate",
+    "stress": 6
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thanks. I'll send the approval link to the next person before they get creative.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Perfect. I'll confirm the version in Software Center and leave you to the queue.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "Fine. Have a good one.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Still on the line. Take the time you need.",
+    "patience": 26,
+    "drain": 0.7,
+    "snap_stress": 8
+  }
+}

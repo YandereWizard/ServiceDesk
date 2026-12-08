@@ -5,8 +5,8 @@ config_version=5
 
 [application]
 config/name="Service Desk"
-config/description="Workplace comedy helpdesk: take the call, type the name, fix the mess, get graded."
-config/version="0.3.0-demo"
+config/description="Workplace comedy helpdesk: one Monday shift, then the long walk to $3,000,000."
+config/version="0.4.0-monday"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
 config/icon="res://icon.svg"

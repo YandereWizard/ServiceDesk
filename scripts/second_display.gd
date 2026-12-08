@@ -2,6 +2,9 @@ extends Node
 ## Opens a real OS second window (Knowledge Base + ticket mirror) on a chosen screen.
 ## Content choice: dual-monitor helpdesk fantasy — primary = softphone/ticket workspace,
 ## secondary = Northwave KB / SOP glance board with live ticket mirror.
+## Hold reparents the sorter into this window when it is open.
+
+signal hold_surface_lost
 
 const WIN_SIZE := Vector2i(960, 720)
 const OFFSET_SAME_SCREEN := Vector2i(48, 48)
@@ -25,6 +28,11 @@ var _stress_label: Label
 var _score_label: Label
 var _status_label: Label
 var _sop_body: RichTextLabel
+var _split: HBoxContainer
+var _hold_wrap: Control
+var _hold_host: Control
+var _attached: Control
+var _sop_text: String = ""
 
 # Mirrored call context
 var _ctx_ticket_id: String = "—"
@@ -51,13 +59,16 @@ func update_call_context(
 	caller: String,
 	subject: String,
 	phase: String,
-	department: String = ""
+	department: String = "",
+	sop: String = ""
 ) -> void:
 	_ctx_ticket_id = ticket_id if ticket_id != "" else "—"
 	_ctx_caller = caller if caller != "" else "—"
 	_ctx_subject = subject if subject != "" else "—"
 	_ctx_phase = phase if phase != "" else "IDLE"
 	_ctx_dept = department
+	if sop != "":
+		_sop_text = sop
 	_refresh_mirror()
 
 
@@ -67,7 +78,45 @@ func clear_call_context() -> void:
 	_ctx_subject = "—"
 	_ctx_phase = "IDLE"
 	_ctx_dept = ""
+	_sop_text = _default_sop_bbcode()
+	detach_hold()
 	_refresh_mirror()
+
+
+func hold_available() -> bool:
+	return _window != null and is_instance_valid(_window) and _window.visible and _hold_host != null
+
+
+func attach_hold(node: Control) -> bool:
+	if node == null or not hold_available():
+		return false
+	if node.get_parent() != _hold_host:
+		if node.get_parent():
+			node.get_parent().remove_child(node)
+		_hold_host.add_child(node)
+	_attached = node
+	node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _split:
+		_split.visible = false
+	if _hold_wrap:
+		_hold_wrap.visible = true
+	return true
+
+
+func detach_hold() -> void:
+	if _attached and is_instance_valid(_attached):
+		var parent := _attached.get_parent()
+		if parent:
+			parent.remove_child(_attached)
+	_attached = null
+	_show_sop_split()
+
+
+func _show_sop_split() -> void:
+	if _split:
+		_split.visible = true
+	if _hold_wrap:
+		_hold_wrap.visible = false
 
 
 func _on_settings_changed() -> void:
@@ -104,6 +153,12 @@ func _open_window() -> void:
 func _close_window() -> void:
 	if _window == null:
 		return
+	var had_hold := _attached != null and is_instance_valid(_attached)
+	if _attached and is_instance_valid(_attached):
+		var parent := _attached.get_parent()
+		if parent:
+			parent.remove_child(_attached)
+	_attached = null
 	if is_instance_valid(_window):
 		_window.hide()
 		_window.queue_free()
@@ -116,6 +171,11 @@ func _close_window() -> void:
 	_score_label = null
 	_status_label = null
 	_sop_body = null
+	_split = null
+	_hold_wrap = null
+	_hold_host = null
+	if had_hold:
+		hold_surface_lost.emit()
 
 
 func _on_window_close_requested() -> void:
@@ -218,13 +278,29 @@ func _build_content(host: Window) -> void:
 	header.add_child(_score_label)
 
 	# Ticket mirror + SOP split
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 12)
-	col.add_child(split)
+	_split = HBoxContainer.new()
+	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_split.add_theme_constant_override("separation", 12)
+	col.add_child(_split)
 
-	split.add_child(_build_ticket_mirror())
-	split.add_child(_build_sop_panel())
+	_split.add_child(_build_ticket_mirror())
+	_split.add_child(_build_sop_panel())
+
+	_hold_wrap = VBoxContainer.new()
+	_hold_wrap.visible = false
+	_hold_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hold_wrap.add_theme_constant_override("separation", 8)
+	var hold_title := Label.new()
+	hold_title.text = "CALLER ON HOLD — sort the side queue here"
+	hold_title.add_theme_font_size_override("font_size", 13)
+	hold_title.add_theme_color_override("font_color", AMBER)
+	_hold_wrap.add_child(hold_title)
+	_hold_host = Control.new()
+	_hold_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hold_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hold_host.custom_minimum_size = Vector2(0, 360)
+	_hold_wrap.add_child(_hold_host)
+	col.add_child(_hold_wrap)
 
 	_status_label = Label.new()
 	_status_label.text = ""
@@ -312,7 +388,9 @@ func _build_sop_panel() -> Control:
 	_sop_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_sop_body.add_theme_color_override("default_color", TEXT)
 	_sop_body.add_theme_font_size_override("normal_font_size", 14)
-	_sop_body.text = _default_sop_bbcode()
+	if _sop_text == "":
+		_sop_text = _default_sop_bbcode()
+	_sop_body.text = _sop_text
 	v.add_child(_sop_body)
 
 	return panel
@@ -320,16 +398,17 @@ func _build_sop_panel() -> Control:
 
 func _default_sop_bbcode() -> String:
 	return (
-		"[color=#3dba9c][b]NW-KB · Identity / Access[/b][/color]\n\n"
-		+ "[b]Password Purge — Floor 2 script[/b]\n"
-		+ "1. Verify caller name against the ticket (type it; QA listens).\n"
-		+ "2. Diagnose: prefer stale MFA / token drift over “keyboard mode”.\n"
-		+ "3. Resolve in order: invalidate session → force MFA re-enroll → confirm login.\n\n"
-		+ "[color=#e0a030]Stress cues[/color]\n"
-		+ "· Wrong name or out-of-order checklist spikes stress.\n"
-		+ "· Decline twice → queue override forces pickup.\n"
-		+ "· Stress 100 → manager override ends the shift.\n\n"
-		+ "[color=#8a9ba8]This board is read-only. Interact on the primary softphone window.[/color]"
+		"[color=#3dba9c][b]NW-KB · Floor 2 index[/b][/color]\n\n"
+		+ "The live ticket replaces this page.\n\n"
+		+ "[b]Password / lockout[/b] — verify the name, then stale MFA or a retry lockout. Follow the list in order.\n"
+		+ "[b]Printer[/b] — stuck job at the head of the queue, not a dead unit.\n"
+		+ "[b]VPN / Wi-Fi[/b] — stale profile. A password reset is the trap if the browser still works.\n"
+		+ "[b]Software[/b] — approved Software Center package only.\n"
+		+ "[b]Nothing works[/b] — more than one system and more than one person is an incident. Escalate SEV-2. Do not reimage.\n\n"
+		+ "[color=#e0a030]Stress[/color]\n"
+		+ "Angry callers, wrong answers, and slow calls raise it. 100 rewinds the morning.\n"
+		+ "Hold from the softphone to sort the side queue here. Winning eases stress slowly. The caller gets impatient.\n\n"
+		+ "[color=#8a9ba8]Act on the primary softphone. This board is the glance copy.[/color]"
 	)
 
 
@@ -353,6 +432,8 @@ func _refresh_mirror() -> void:
 	_ticket_subject.text = "Subject: %s" % _ctx_subject
 	if _phase_label:
 		_phase_label.text = _ctx_phase
+	if _sop_body and _sop_text != "":
+		_sop_body.text = _sop_text
 
 
 func _on_stress(value: float) -> void:

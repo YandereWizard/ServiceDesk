@@ -63,10 +63,10 @@ func _build_ui() -> void:
 
 	var center := VBoxContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_CENTER)
-	center.offset_left = -320.0
-	center.offset_right = 320.0
-	center.offset_top = -180.0
-	center.offset_bottom = 180.0
+	center.offset_left = -360.0
+	center.offset_right = 360.0
+	center.offset_top = -230.0
+	center.offset_bottom = 250.0
 	center.add_theme_constant_override("separation", 16)
 	add_child(center)
 
@@ -90,11 +90,22 @@ func _build_ui() -> void:
 	center.add_child(rule)
 
 	var pitch := Label.new()
-	pitch.text = "Type the name. Diagnose the mess.\nFix it before stress cooks you."
+	pitch.text = "Take the calls. Read the KB. Don't flatline.\nBank the day. Retire at $3,000,000."
 	pitch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pitch.add_theme_font_size_override("font_size", 18)
 	pitch.add_theme_color_override("font_color", TEXT)
 	center.add_child(pitch)
+
+	var bank := Label.new()
+	bank.text = "Bank %s  ·  %d days clocked out  ·  goal %s" % [
+		GameState.money(GameState.bank),
+		GameState.days_completed,
+		GameState.money(GameState.retirement_goal),
+	]
+	bank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bank.add_theme_font_size_override("font_size", 14)
+	bank.add_theme_color_override("font_color", TEXT)
+	center.add_child(bank)
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 12)
@@ -108,14 +119,14 @@ func _build_ui() -> void:
 	center.add_child(start_btn)
 
 	var note := Label.new()
-	note.text = "Demo · Password Purge · baked AI voice + desk AV"
+	note.text = "Monday · 8 calls · password, printer, VPN, software, outage"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.add_theme_font_size_override("font_size", 14)
 	note.add_theme_color_override("font_color", AMBER)
 	center.add_child(note)
 
 	var dual := Label.new()
-	dual.text = "Tip: Settings → Second window for a dual-monitor KB"
+	dual.text = "Settings → Second window mirrors the KB. Hold plays there when it's open."
 	dual.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dual.add_theme_font_size_override("font_size", 12)
 	dual.add_theme_color_override("font_color", MUTED)
