@@ -90,8 +90,28 @@ def collect_lines(call: dict) -> list[tuple[str, str]]:
     res = call.get("resolve") or {}
     if res.get("success_line_id") and res.get("success_reply"):
         out.append((str(res["success_line_id"]), str(res["success_reply"])))
+    if res.get("failure_line_id") and res.get("failure_reply"):
+        out.append((str(res["failure_line_id"]), str(res["failure_reply"])))
     if res.get("partial_line_id") and res.get("partial_reply"):
         out.append((str(res["partial_line_id"]), str(res["partial_reply"])))
+
+    greet = call.get("greet") or {}
+    if greet.get("ack_good_line_id") and greet.get("ack_good"):
+        out.append((str(greet["ack_good_line_id"]), str(greet["ack_good"])))
+    if greet.get("ack_bad_line_id") and greet.get("ack_bad"):
+        out.append((str(greet["ack_bad_line_id"]), str(greet["ack_bad"])))
+
+    esc = call.get("escalate") or {}
+    if esc.get("line_id") and esc.get("reply"):
+        out.append((str(esc["line_id"]), str(esc["reply"])))
+
+    for choice in (call.get("close") or {}).get("choices") or []:
+        if isinstance(choice, dict) and choice.get("line_id") and choice.get("reply"):
+            out.append((str(choice["line_id"]), str(choice["reply"])))
+
+    hold = call.get("hold") or {}
+    if hold.get("line_id") and hold.get("text"):
+        out.append((str(hold["line_id"]), str(hold["text"])))
 
     return out
 
@@ -120,11 +140,11 @@ def wav_to_ogg(wav: Path, ogg: Path) -> None:
     )
 
 
-def synth_espeak(text: str, wav: Path, voice: str) -> None:
+def synth_espeak(text: str, wav: Path, voice: str, speed: int = 150) -> None:
     exe = shutil.which("espeak-ng") or shutil.which("espeak")
     if not exe:
         raise SystemExit("espeak-ng not found — install it or pick another --backend")
-    run([exe, "-v", voice, "-s", "150", "-w", str(wav), text])
+    run([exe, "-v", voice, "-s", str(speed), "-w", str(wav), text])
 
 
 def synth_piper(text: str, wav: Path, model: str) -> None:
@@ -230,12 +250,19 @@ def bake_one(
     voice_id: str,
     piper_model: str,
     fmt: str,
-) -> Path:
+    speed: int = 150,
+    skip_existing: bool = False,
+) -> Path | None:
     out_dir.mkdir(parents=True, exist_ok=True)
+    dest_name = f"{line_id}.{fmt}"
+    dest = out_dir / dest_name
+    if skip_existing and dest.exists():
+        print(f"Skip {dest.relative_to(REPO_ROOT)}")
+        return dest
     with tempfile.TemporaryDirectory() as td:
         wav = Path(td) / f"{line_id}.wav"
         if backend == "espeak":
-            synth_espeak(text, wav, voice)
+            synth_espeak(text, wav, voice, speed)
         elif backend == "piper":
             synth_piper(text, wav, piper_model)
         elif backend == "openai":
@@ -246,10 +273,8 @@ def bake_one(
             raise SystemExit(f"Unknown backend: {backend}")
 
         if fmt == "wav":
-            dest = out_dir / f"{line_id}.wav"
             shutil.copyfile(wav, dest)
         else:
-            dest = out_dir / f"{line_id}.ogg"
             wav_to_ogg(wav, dest)
         print(f"Wrote {dest.relative_to(REPO_ROOT)}")
         return dest
@@ -257,7 +282,12 @@ def bake_one(
 
 def main(argv: Iterable[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("call_json", type=Path, help="Path to call graph JSON")
+    p.add_argument(
+        "call_json",
+        type=Path,
+        nargs="?",
+        help="Path to call graph JSON (omit when using --manifest)",
+    )
     p.add_argument(
         "--backend",
         choices=("espeak", "piper", "openai", "eleven"),
@@ -281,8 +311,30 @@ def main(argv: Iterable[str] | None = None) -> int:
         action="store_true",
         help="List line ids and texts; do not synthesize",
     )
+    p.add_argument(
+        "--speed",
+        type=int,
+        default=150,
+        help="espeak words per minute (default 150). Manifest bakes use per-line speed.",
+    )
+    p.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="Do not overwrite a clip that is already on disk.",
+    )
+    p.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="Bake data/voice/manifest.json instead of one call graph. Ignores call_json.",
+    )
     args = p.parse_args(list(argv) if argv is not None else None)
 
+    if args.manifest is not None:
+        return _bake_manifest(args)
+
+    if args.call_json is None:
+        raise SystemExit("Pass a call JSON path, or use --manifest")
     path = args.call_json
     if not path.is_absolute():
         path = (Path.cwd() / path).resolve()
@@ -311,8 +363,57 @@ def main(argv: Iterable[str] | None = None) -> int:
             args.voice_id,
             args.piper_model,
             args.format,
+            args.speed,
+            args.skip_existing,
         )
     print(f"Done — {len(lines)} clip(s) → {out_dir.relative_to(REPO_ROOT)}")
+    return 0
+
+
+def _bake_manifest(args: argparse.Namespace) -> int:
+    path = args.manifest
+    if not path.is_absolute():
+        path = (Path.cwd() / path).resolve()
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    lines = manifest.get("lines") or []
+    if args.list:
+        for line in lines:
+            if not isinstance(line, dict):
+                continue
+            lid = str(line.get("id", ""))
+            if args.only and lid != args.only:
+                continue
+            text = str(line.get("text", ""))
+            print(f"{line.get('voice_dir','')}/{lid}\t{text[:80]}{'…' if len(text) > 80 else ''}")
+        return 0
+    baked = 0
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        lid = str(line.get("id", ""))
+        text = str(line.get("text", ""))
+        if not lid or not text:
+            continue
+        if args.only and lid != args.only:
+            continue
+        voice_dir = str(line.get("voice_dir") or f"{line.get('personality','')}/{line.get('call_type','')}")
+        out_dir = REPO_ROOT / "audio" / "calls" / voice_dir
+        voice = str(line.get("espeak_voice") or args.voice)
+        speed = int(line.get("espeak_speed") or args.speed)
+        bake_one(
+            lid,
+            text,
+            out_dir,
+            args.backend,
+            voice,
+            args.voice_id,
+            args.piper_model,
+            args.format,
+            speed,
+            args.skip_existing,
+        )
+        baked += 1
+    print(f"Done — {baked} manifest line(s)")
     return 0
 
 

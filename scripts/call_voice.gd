@@ -14,6 +14,7 @@ var _call_id: String = ""
 var _os_tts_enabled: bool = true
 var _current_line: String = ""
 var _tts_utterance_id: int = -1
+var _os_tts_started: bool = false
 
 
 func _ready() -> void:
@@ -33,13 +34,35 @@ func set_os_tts_enabled(enabled: bool) -> void:
 	_os_tts_enabled = enabled
 
 
+func _exit_tree() -> void:
+	stop()
+
+
 func stop() -> void:
-	if _player.playing:
+	if _player != null and _player.playing:
 		_player.stop()
-	if DisplayServer.has_method("tts_stop"):
-		DisplayServer.tts_stop()
+	_halt_os_tts()
 	_current_line = ""
 	_tts_utterance_id = -1
+
+
+## Project setting audio/general/text_to_speech defaults off. Calling tts_stop
+## (or any tts_* method) while it is off prints a non-fatal engine error.
+func _engine_tts_enabled() -> bool:
+	if not ProjectSettings.has_setting("audio/general/text_to_speech"):
+		return false
+	return bool(ProjectSettings.get_setting("audio/general/text_to_speech"))
+
+
+func _halt_os_tts() -> void:
+	var started := _os_tts_started
+	_os_tts_started = false
+	if not started:
+		return
+	if not _engine_tts_enabled():
+		return
+	if DisplayServer.has_method("tts_stop"):
+		DisplayServer.tts_stop()
 
 
 ## Play baked clip for line_id. Always shows text via caller; audio is best-effort.
@@ -89,6 +112,9 @@ func _clip_path(line_id: String) -> String:
 
 
 func _try_os_tts(text: String) -> bool:
+	# Never touch DisplayServer TTS unless the project setting is on.
+	if not _engine_tts_enabled():
+		return false
 	if not DisplayServer.has_method("tts_speak"):
 		return false
 	if not DisplayServer.has_method("tts_get_voices"):
@@ -109,6 +135,7 @@ func _try_os_tts(text: String) -> bool:
 	if voice_id == "" and typeof(voices[0]) == TYPE_DICTIONARY:
 		voice_id = str((voices[0] as Dictionary).get("id", ""))
 	_tts_utterance_id = int(Time.get_ticks_msec())
+	_os_tts_started = true
 	DisplayServer.tts_speak(text, voice_id, 100, 1.0, 1.0, _tts_utterance_id, true)
 	# Don't wait on OS TTS for loop timing — HUD uses its own short awaits.
 	call_deferred("_emit_finished")

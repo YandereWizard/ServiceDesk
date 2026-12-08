@@ -5,7 +5,10 @@ export.cfg
 export_presets.cfg
 
 # Imported assets cache is under .godot/; keep source assets tracked.
+# Godot rewrites these sidecars on import. They are not source.
+*.import
 *.tmp
+__pycache__/
 
 # OS / editor
 .DS_Store

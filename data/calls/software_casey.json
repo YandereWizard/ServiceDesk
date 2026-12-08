@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "software_casey",
+  "call_type": "software",
+  "title": "Unapproved Installer",
+  "ticket_id": "NW-13044",
+  "caller_name": "Casey Brooks",
+  "caller_id": "casey_brooks",
+  "department": "Design",
+  "subject": "Forum installer plus an approved design-suite request",
+  "difficulty": "medium",
+  "target_seconds": 80,
+  "personality": "anxious",
+  "mood": "panicked",
+  "voice": "AI",
+  "voice_dir": "anxious/software",
+  "stress_passive": 0.09,
+  "overtime_stress": 0.4,
+  "sop": {
+    "kb_id": "NW-KB-SW-05",
+    "title": "Approved software install",
+    "lines": [
+      "Only Software Center packages with an approved ticket. They already ran a forum installer. Remove it.",
+      "Root cause to pick: catalog install. A forum build is never the fix.",
+      "Then, in order:",
+      "1. Confirm the license approval on the ticket.",
+      "2. Remove any unapproved installer or leftover setup.",
+      "3. Push the Software Center package and watch a signed-in launch."
+    ],
+    "warn": "Telling them to keep a forum executable fails the ticket even if the app opens."
+  },
+  "grade_roast": {
+    "S": "Lead: You kept them from vibrating through the phone. Textbook.",
+    "A": "Lead: Good work. They may even unclench before lunch.",
+    "B": "Lead: Resolved. They are still emailing you 'just to confirm'.",
+    "C": "Lead: Ticket closed. Their heart rate was not.",
+    "D": "Lead: They're calling back. Bring a softer voice."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hi, I put in a request for the design tool and then I downloaded something from a forum to save you time. The browser is now warning me.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "Caller name is on the ticket. Type it exactly. Spelling counts.",
+    "wrong_reply": "No, that's someone else. Do you have my ticket? Please say you have my ticket.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Yes, that's me. Please tell me I didn't install a virus. I closed it. I think.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 11
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Thank you. A script would have been scarier right now.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "I know I messed up. You don't have to sound like that.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "An approved design-suite ticket, plus a forum installer they already ran. KB says remove the unapproved package and deploy from Software Center.",
+    "choices": [
+      {
+        "id": "catalog",
+        "text": "Deploy the approved Software Center package. Remove any unapproved installer first.",
+        "correct": true,
+        "reply": "So the forum installer is the problem, not the license. I was afraid of that.",
+        "line_id": "diagnose_catalog",
+        "stress": 0
+      },
+      {
+        "id": "forum",
+        "text": "The license server is down. Tell them to keep the forum build until procurement replies.",
+        "correct": false,
+        "reply": "My manager already approved the real license. The ticket says so. The forum thing was extra.",
+        "line_id": "diagnose_forum",
+        "stress": 11
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "KB order. Do not skip the removal step if a stray installer exists.",
+    "steps": [
+      {
+        "id": "approval",
+        "text": "Confirm the ticket shows an approved license for the design suite."
+      },
+      {
+        "id": "remove",
+        "text": "Remove any unapproved installer or leftover setup file."
+      },
+      {
+        "id": "push",
+        "text": "Push the Software Center package and watch it launch signed in."
+      }
+    ],
+    "wrong_order_stress": 8,
+    "success_reply": "Official app is open. The weird installer is gone. I'm going to pretend this morning didn't happen.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate to Tier 2",
+    "correct": false,
+    "reply": "Security review. Okay. I won't touch the forum file. I will sit on my hands.",
+    "line_id": "escalate",
+    "stress": 8
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thank you. Next time I'll wait for the software center. You can write that on the ticket in bold.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Got it. I won't rerun the download. You can put that in the ticket twice.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "Understood. I'll just not click things. Starting now.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Are you still there? The browser warning popped back up and I didn't touch it. I didn't.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 12
+  }
+}

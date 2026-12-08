@@ -1,0 +1,23 @@
+{
+  "id": "monday",
+  "label": "Monday",
+  "floor": "Northwave Corp — Floor 2",
+  "base_pay": 186,
+  "retirement_goal": 3000000,
+  "start_stress": 16,
+  "calls": [
+    "res://data/calls/password_purge.json",
+    "res://data/calls/printer_sam.json",
+    "res://data/calls/printer_jordan.json",
+    "res://data/calls/vpn_alex.json",
+    "res://data/calls/software_casey.json",
+    "res://data/calls/password_priya.json",
+    "res://data/calls/vpn_riley.json",
+    "res://data/calls/outage_harper.json"
+  ],
+  "bench": [
+    "res://data/calls/software_devon.json",
+    "res://data/calls/outage_quinn.json"
+  ],
+  "bench_note": "Authored variants not in Monday's queue. Add their paths to calls to put them on the headset."
+}

@@ -11,6 +11,12 @@ Drop clips here named by JSON `line_id`. Runtime looks for `.ogg`, then `.wav`, 
 | `diagnose_keyboard.ogg` | `diagnose.choices[keyboard].line_id` | ✅ espeak-ng |
 | `resolve_success.ogg` | `resolve.success_line_id` | ✅ espeak-ng |
 | `resolve_partial.ogg` | `resolve.partial_line_id` | ✅ espeak-ng |
+| `greet_ack.ogg` / `greet_bad.ogg` | greeting reaction | ✅ espeak-ng |
+| `escalate.ogg` | tier-2 bail-out | ✅ espeak-ng |
+| `close_ack.ogg` / `close_mid.ogg` / `close_curt.ogg` | close | ✅ espeak-ng |
+| `hold_warn.ogg` | patience warning | ✅ espeak-ng |
+
+Other callers use `audio/calls/<personality>/<call_type>/<line_id>.ogg`. The full list, with personality, mood, and text, is `data/voice/manifest.json`.
 
 All clips are free local espeak-ng stand-ins. Re-bake with Piper / ElevenLabs / OpenAI for ship quality.
 

@@ -1,17 +1,40 @@
-# Playtest notes — Desk UI + AI voice + AV scaffold
+# Playtest notes — Monday shift
 
-## What to click (Password Purge)
+## What to click
 
-1. Open the project in **Godot 4.3+** → **F5**.
-2. **Clock In — Start Shift**.
-3. Top-right **Incoming Call** panel: pulsing amber = ringing.
-   - **Accept** → call starts, Morgan’s greeting plays if `ring_intro.ogg` is present.
-   - **Decline** → stress bump; queue retries. Decline twice → forced pickup.
-4. **Name check** — type `Morgan Ellery` from the ticket (keyboard always works).
-   - Optional: enable **Mic (PTT)** on the right, hold **Push-to-Talk** (records only; STT stub — still confirm by typing).
-5. **Diagnose** — pick the stale-MFA option (not Caps Lock).
-6. **Resolve** — check the three steps **in order**.
-7. Read the **grade card** → **Next — End Demo Shift**.
+1. Open the project in **Godot 4.3** (4.1–4.7 scripts) → **F5**. The first open imports audio and registers scripts.
+2. **Clock In — Start Shift**. Title shows the bank and the $3,000,000 goal.
+3. Top-right **Incoming Call**, pulsing amber.
+   - **Accept** → the caller's opener plays (`ring_intro`) and you type a greeting.
+   - **Decline** → stress. Decline twice and the queue forces pickup.
+4. **Greet** — type something like `Hi, how can I help?` A hello without an offer to help is a lower greeting score. Rudeness is worse.
+5. **Name check** — type the name on the ticket (`Morgan Ellery` on the first call). Case and a trailing period don't matter. Two misses and you continue unverified.
+6. **Diagnose** — the left panel is the KB. The second window mirrors it. Pick the cause the SOP names.
+7. **Resolve** — click the steps **in order**. **Escalate** is the right close only when the SOP says so (Harper's outage). On the other calls, escalating is a bail-out and the grade says so.
+8. **Close** — the sentence you pick is the tone score.
+9. Read the grade. It lists greeting, verification, fix, speed, and tone. **Next call** until **End of day**.
+10. The payday screen shows base + bonuses, the bank, and how many Mondays like this one stand between you and $3M.
+
+**Hold**, any time before the close: sort the side-queue card into Spam / To-do / Escalate. Right answers take a little stress off. The call clock still runs. Patience is shorter for angry callers. If it hits zero they snap back and stress jumps.
+
+**Death:** stack wrong answers on Riley or Harper, or just eat the overtime. At 100 you get the death screen. **Restart this morning** replays Monday from clock-in. Completed days stay in the bank (`user://career.cfg`). A death does not.
+
+Optional AV (right rail) is unchanged: camera and mic never block the keyboard.
+
+Monday queue:
+
+| # | Caller | Type | What the KB wants |
+|---|--------|------|-------------------|
+| 1 | Morgan Ellery | Password | Stale MFA, then the three steps in order |
+| 2 | Sam Okonkwo | Printer | Stuck queue, not a dead printer |
+| 3 | Jordan Hale | Printer | Same fix, anxious caller |
+| 4 | Alex Nguyen | VPN | Stale profile, not a password reset |
+| 5 | Casey Brooks | Software | Software Center, remove the forum installer |
+| 6 | Priya Raman | Password | Lockout from retries, not Caps Lock |
+| 7 | Riley Cho | VPN | Same fix, they are angry and impatient |
+| 8 | Harper Quinn | Outage | Escalate as SEV-2. The checklist is a trap |
+
+Devon Park (software) and Quinn Vasquez (outage) are in `data/calls/` and `shift_monday.json` → `bench`.
 
 Optional AV (right rail):
 
@@ -76,9 +99,9 @@ Requires `display/window/subwindows/embed_subwindows=false` (already set) so God
 
 | Item | Status |
 |------|--------|
-| Quality VO (replace espeak stand-ins) | Bake with Piper/ElevenLabs + preferred voice id |
+| Quality VO (replace espeak stand-ins) | Drop files from `data/voice/manifest.json` → `file` |
 | Real speech-to-text for name check | Stub only (PTT records; typed fallback required) |
-| Whisper / cloud STT | Next PR — needs plugin or API key policy |
+| Whisper / cloud STT | Needs a plugin or an API key policy |
 | Mic/camera OS permissions | Player must allow when opting in; game continues if denied |
-| Full 6-call shift | Still Day 2 |
+| Days after Monday | Bench variants are data-only; the queue is one Monday |
 | Multi-monitor on some Linux/Wayland setups | Confirm screen indices / placement in your DE |

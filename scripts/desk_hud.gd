@@ -1,16 +1,24 @@
 extends Control
-## Northwave Floor 2 helpdesk workstation HUD.
-## Loop: RING → NAME CHECK → DIAGNOSE → RESOLVE → GRADE
-## Baked AI voice + optional webcam/mic scaffolding (never required).
+class_name DeskHud
+## Northwave Floor 2 workstation.
+## Ring → greet → name check → diagnose → resolve or escalate → close → grade.
+## Hold opens a slow stress-relief sorter (second window if it is on).
 
 signal call_finished(grade: Dictionary)
 signal restart_requested
 
-enum Phase { RING, NAME_CHECK, DIAGNOSE, RESOLVE, GRADE, DONE }
+enum Phase { RING, GREET, NAME_CHECK, DIAGNOSE, RESOLVE, CLOSE, GRADE, DONE }
 
-# Desk palette — muted terminal teal, amber alerts, cool panel chrome
+# Preloads, not global class names: a cold Godot 4.1 import has no class cache yet,
+# and a failed autoload/main parse makes `godot --import` sit forever.
+const _CallVoice = preload("res://scripts/call_voice.gd")
+const _PlayerAV = preload("res://scripts/player_av.gd")
+const _GradeRules = preload("res://scripts/grade_rules.gd")
+const _CallData = preload("res://scripts/call_data.gd")
+const _ArtLibrary = preload("res://scripts/art_library.gd")
+const _HoldMinigame = preload("res://scripts/hold_minigame.gd")
+
 const BG := Color("121820")
-const DESK_TOP := Color("1a222c")
 const PANEL := Color("1e2834")
 const PANEL_EDGE := Color("2a3848")
 const ACCENT := Color("3dba9c")
@@ -35,20 +43,39 @@ var _declines: int = 0
 var _ring_pulse: float = 0.0
 var _shake_time: float = 0.0
 var _cached_grade: Dictionary = {}
+var _greet_score: float = 0.0
+var _greet_note: String = ""
+var _greet_rude: bool = false
+var _tone_score: float = 70.0
+var _escalated: bool = false
+var _order_errors: int = 0
+var _busy: bool = false
+var _failed: bool = false
+var _on_hold: bool = false
+var _hold_warned: bool = false
+var _patience: float = 0.0
+var _patience_max: float = 20.0
+var _call_index: int = 1
+var _call_total: int = 1
+var _is_last_call: bool = false
 
-# Systems — typed so Godot 4.1+ can infer method return types (no Variant :=)
-var _voice: CallVoice
-var _av: PlayerAV
+## Smoke tests set this so phase beats don't wait on real timers.
+var fast_timers: bool = false
 
-# Chrome
+var _voice
+var _av
+var _minigame
+
 var _stress_bar: ProgressBar
 var _stress_label: Label
 var _score_label: Label
 var _clock_label: Label
+var _floor_label: Label
+var _queue_label: Label
+var _economy_label: Label
 var _phase_label: Label
 var _agent_label: Label
 
-# Incoming call control (top-right)
 var _incoming_panel: PanelContainer
 var _incoming_title: Label
 var _incoming_sub: Label
@@ -56,25 +83,37 @@ var _ring_dot: ColorRect
 var _accept_btn: Button
 var _decline_btn: Button
 
-# Ticket
 var _ticket_id: Label
 var _ticket_subject: Label
 var _ticket_caller: Label
 var _ticket_dept: Label
 var _ticket_voice_badge: Label
+var _mood_label: Label
+var _portrait: TextureRect
+var _portrait_fallback: ColorRect
+var _portrait_initials: Label
+var _incoming_portrait: TextureRect
+var _issue_icon: TextureRect
+var _sop_view: RichTextLabel
 
-# Call workspace
 var _dialogue: RichTextLabel
 var _voice_status: Label
+var _greet_row: HBoxContainer
+var _greet_edit: LineEdit
 var _name_row: HBoxContainer
 var _name_edit: LineEdit
 var _ptt_btn: Button
 var _choices: VBoxContainer
 var _checklist: VBoxContainer
+var _escalate_btn: Button
 var _grade_panel: PanelContainer
 var _next_btn: Button
+var _hold_btn: Button
+var _hold_panel: PanelContainer
+var _hold_banner: Label
+var _hold_host: Control
+var _hold_remote_note: Label
 
-# AV panel
 var _cam_preview: TextureRect
 var _cam_status: Label
 var _mic_status: Label
@@ -82,15 +121,14 @@ var _cam_toggle: CheckButton
 var _mic_toggle: CheckButton
 var _softphone_label: Label
 
-# Settings
 var _settings: CanvasLayer
 var _settings_btn: Button
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_voice = CallVoice.new()
-	_av = PlayerAV.new()
+	_voice = _CallVoice.new()
+	_av = _PlayerAV.new()
 	add_child(_voice)
 	add_child(_av)
 	_build_ui()
@@ -106,12 +144,29 @@ func _ready() -> void:
 	_voice.line_finished.connect(_on_voice_finished)
 	GameState.stress_changed.connect(_on_stress_changed)
 	GameState.score_changed.connect(_on_score_changed)
+	GameState.grades_changed.connect(_refresh_economy)
+	GameState.clock_changed.connect(_on_clock)
 	GameState.shift_failed.connect(_on_shift_failed)
+	UserSettings.settings_changed.connect(_on_settings_changed)
+	SecondDisplay.hold_surface_lost.connect(_on_hold_surface_lost)
 	_on_stress_changed(GameState.stress)
 	_on_score_changed(GameState.score)
+	_on_clock(GameState.clock_text())
+	_refresh_economy()
+	if _agent_label:
+		_agent_label.text = "%s · Floor 2 · Service Desk" % GameState.day_label
 
 
 func _exit_tree() -> void:
+	_failed = true
+	_on_hold = false
+	if _minigame and is_instance_valid(_minigame):
+		_minigame.end_round()
+		if _minigame.get_parent():
+			_minigame.get_parent().remove_child(_minigame)
+		_minigame.queue_free()
+		_minigame = null
+	SecondDisplay.detach_hold()
 	if _av:
 		_av.shutdown()
 	if _voice:
@@ -122,40 +177,76 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if _settings and _settings.visible:
-			return  # settings_panel handles Esc to close
+			return
 		_open_settings()
 		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
-	if _timing:
-		_elapsed += delta
-		_clock_label.text = _format_clock(_elapsed)
-	if _phase == Phase.RING:
-		_ring_pulse += delta * 4.0
-		var a := 0.35 + 0.65 * (0.5 + 0.5 * sin(_ring_pulse))
-		if _ring_dot:
-			_ring_dot.color = Color(RING_GLOW.r, RING_GLOW.g, RING_GLOW.b, a)
 	if _shake_time > 0.0:
 		_shake_time -= delta
 		position = Vector2(randf_range(-3, 3), randf_range(-2, 2))
 		if _shake_time <= 0.0:
 			position = Vector2.ZERO
+	if _failed or not GameState.shift_active:
+		return
+	if _timing:
+		# fast_timers is the smoke hook: keep the call clock near zero so a
+		# scripted perfect run is graded on answers, not on frame stalls.
+		var tick := 0.02 if fast_timers else delta
+		_elapsed += tick
+		if _clock_label:
+			_clock_label.text = _format_clock(_elapsed)
+		if not fast_timers:
+			var passive := float(_call.get("stress_passive", 0.0))
+			if passive > 0.0:
+				GameState.add_stress(passive * delta)
+			if not GameState.shift_active:
+				return
+			var target := float(_call.get("target_seconds", 90))
+			if _elapsed > target:
+				GameState.add_stress(float(_call.get("overtime_stress", 0.35)) * delta)
+			if not GameState.shift_active:
+				return
+	if _phase == Phase.RING and _ring_dot:
+		_ring_pulse += delta * 4.0
+		var a := 0.35 + 0.65 * (0.5 + 0.5 * sin(_ring_pulse))
+		_ring_dot.color = Color(RING_GLOW.r, RING_GLOW.g, RING_GLOW.b, a)
+	if _on_hold:
+		var hold: Dictionary = _call.get("hold", {})
+		_patience -= delta * float(hold.get("drain", 1.0))
+		_refresh_hold_ui()
+		if not _hold_warned and _patience <= _patience_max * 0.45:
+			_hold_warned = true
+			var warn := str(hold.get("text", "Hello?"))
+			_speak_line(str(hold.get("line_id", "")), warn)
+			GameState.add_stress(4.0)
+			_pulse_stress()
+			_set_dialogue("[color=#e0a030][b]%s[/b] %s[/color]" % [_caller_short(), warn])
+			if not GameState.shift_active:
+				return
+		if _patience <= 0.0:
+			_patience = 0.0
+			_end_hold(true)
+
+
+func set_queue_info(index: int, total: int, is_last: bool) -> void:
+	_call_index = index
+	_call_total = total
+	_is_last_call = is_last
+	if _queue_label:
+		_queue_label.text = "Call %d/%d" % [index, total]
 
 
 func start_call(path: String) -> void:
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	var parsed: Dictionary = _CallData.read_json(path)
+	if parsed.is_empty():
 		push_error("Could not load call data: %s" % path)
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_error("Invalid call JSON: %s" % path)
 		return
 	_call = parsed
 	_voice.set_call(str(_call.get("voice_dir", _call.get("id", ""))))
 	_av.set_expected_name(str(_call.get("caller_name", "")))
+	_silent_end_hold()
 	_reset_call_state()
 	_populate_ticket()
 	_enter_ring()
@@ -172,33 +263,88 @@ func _reset_call_state() -> void:
 	_expected_step = 0
 	_completed_steps.clear()
 	_declines = 0
-	_grade_panel.visible = false
-	_name_row.visible = false
-	_choices.visible = false
-	_checklist.visible = false
-	_next_btn.visible = false
-	_clock_label.text = "00:00"
-	_name_edit.text = ""
-	_name_edit.editable = true
+	_greet_score = 0.0
+	_greet_note = ""
+	_greet_rude = false
+	_tone_score = 70.0
+	_escalated = false
+	_order_errors = 0
+	_busy = false
+	_failed = false
+	_on_hold = false
+	_hold_warned = false
+	_cached_grade = {}
+	if _grade_panel:
+		_grade_panel.visible = false
+	if _name_edit:
+		_name_edit.text = ""
+		_name_edit.editable = true
+	if _greet_edit:
+		_greet_edit.text = ""
+		_greet_edit.editable = true
+	if _clock_label:
+		_clock_label.text = "0:00"
+	if _voice_status:
+		_voice_status.text = ""
 	_set_incoming_ringing(true)
-	_voice_status.text = ""
+	_show_phase_widgets()
 
 
 func _populate_ticket() -> void:
 	_ticket_id.text = str(_call.get("ticket_id", "NW-????"))
 	_ticket_subject.text = str(_call.get("subject", ""))
-	_ticket_caller.text = "Caller: %s" % str(_call.get("caller_name", "Unknown"))
-	_ticket_dept.text = "%s · %s" % [
-		str(_call.get("department", "—")),
-		str(_call.get("title", "Call")),
-	]
+	_ticket_caller.text = str(_call.get("caller_name", "Unknown"))
+	_ticket_dept.text = "%s · %s" % [str(_call.get("department", "—")), str(_call.get("title", "Call"))]
 	var voice_kind := str(_call.get("voice", "LIVE"))
 	_ticket_voice_badge.text = "VO: %s" % voice_kind
-	_ticket_voice_badge.add_theme_color_override(
-		"font_color", ACCENT if voice_kind == "AI" else MUTED
-	)
-	_softphone_label.text = "Softphone · %s" % str(_call.get("ticket_id", "—"))
+	_ticket_voice_badge.add_theme_color_override("font_color", ACCENT if voice_kind == "AI" else MUTED)
+	if _mood_label:
+		_mood_label.text = "%s · %s" % [
+			str(_call.get("personality", "calm")).to_upper(),
+			str(_call.get("mood", "")),
+		]
+	if _softphone_label:
+		_softphone_label.text = "Softphone · %s" % str(_call.get("ticket_id", "—"))
+	if _sop_view:
+		_sop_view.text = _CallData.sop_bbcode(_call)
+	_apply_portrait()
+	_apply_issue_icon()
 	_sync_second_display()
+
+
+func _apply_portrait() -> void:
+	if _portrait == null:
+		return
+	var caller_id := str(_call.get("caller_id", ""))
+	var tex: Texture2D = null
+	if caller_id != "":
+		tex = _ArtLibrary.load_texture("portraits/%s.png" % caller_id)
+	if tex != null:
+		_portrait.texture = tex
+		_portrait.visible = true
+		if _incoming_portrait:
+			_incoming_portrait.texture = tex
+			_incoming_portrait.visible = true
+		if _portrait_fallback:
+			_portrait_fallback.visible = false
+		if _portrait_initials:
+			_portrait_initials.visible = false
+	else:
+		_portrait.texture = null
+		_portrait.visible = false
+		if _incoming_portrait:
+			_incoming_portrait.texture = null
+			_incoming_portrait.visible = false
+		if _portrait_fallback:
+			_portrait_fallback.visible = true
+			_portrait_fallback.color = _ArtLibrary.personality_color(str(_call.get("personality", "calm")))
+		if _portrait_initials:
+			_portrait_initials.visible = true
+			var initials := ""
+			for part in str(_call.get("caller_name", "?")).split(" "):
+				if str(part) != "":
+					initials += str(part).substr(0, 1)
+			_portrait_initials.text = initials
 
 
 func _sync_second_display() -> void:
@@ -206,34 +352,37 @@ func _sync_second_display() -> void:
 		SecondDisplay.clear_call_context()
 		return
 	var phase_name := _phase_label.text if _phase_label else "IDLE"
+	if _on_hold:
+		phase_name = "ON HOLD"
 	SecondDisplay.update_call_context(
 		str(_call.get("ticket_id", "—")),
 		str(_call.get("caller_name", "—")),
 		str(_call.get("subject", "")),
 		phase_name,
-		str(_call.get("department", ""))
+		str(_call.get("department", "")),
+		_CallData.sop_bbcode(_call)
 	)
 
-
-# --- Phases -----------------------------------------------------------------
 
 func _enter_ring() -> void:
 	_phase = Phase.RING
-	_phase_label.text = "INCOMING"
-	_phase_label.add_theme_color_override("font_color", AMBER)
-	_sync_second_display()
+	_busy = false
+	if _phase_label:
+		_phase_label.text = "INCOMING"
+		_phase_label.add_theme_color_override("font_color", AMBER)
 	_set_incoming_ringing(true)
+	_show_phase_widgets()
 	var ring: Dictionary = _call.get("ring", {})
-	_set_dialogue(
-		"[color=#e0a030]%s[/color]\n\n[i]%s[/i]" % [
-			str(ring.get("caption", "*ring*")),
-			str(ring.get("intro", "…")),
-		]
-	)
-	# Intro audio plays when accepted (pickup), not while ringing.
+	_set_dialogue("[color=#e0a030]%s[/color]\n\n[i]%s[/i]" % [
+		str(ring.get("caption", "*ring*")),
+		str(ring.get("intro", "…")),
+	])
+	_sync_second_display()
 
 
 func _set_incoming_ringing(ringing: bool) -> void:
+	if _incoming_title == null:
+		return
 	_incoming_title.text = "INCOMING CALL" if ringing else "ON CALL"
 	_incoming_sub.text = str(_call.get("caller_name", "Unknown")) if not _call.is_empty() else "—"
 	_accept_btn.visible = ringing
@@ -248,148 +397,236 @@ func _set_incoming_ringing(ringing: bool) -> void:
 
 
 func _on_accept_pressed() -> void:
-	match _phase:
-		Phase.RING:
-			_set_incoming_ringing(false)
-			_timing = true
-			var ring: Dictionary = _call.get("ring", {})
-			_speak_line(str(ring.get("line_id", "ring_intro")), str(ring.get("intro", "")))
-			_enter_name_check()
-		Phase.GRADE, Phase.DONE:
-			pass
+	if _phase != Phase.RING or _busy or _failed:
+		return
+	_set_incoming_ringing(false)
+	_timing = true
+	var ring: Dictionary = _call.get("ring", {})
+	_speak_line(str(ring.get("line_id", "ring_intro")), str(ring.get("intro", "")))
+	_enter_greet()
 
 
 func _on_decline_pressed() -> void:
-	if _phase != Phase.RING:
+	if _phase != Phase.RING or _busy or _failed:
 		return
 	_declines += 1
+	_busy = true
 	GameState.add_stress(8.0)
 	_pulse_stress()
-	_set_dialogue(
-		"[color=#d94c4c]Call declined. Floor queue will retry.\n(Decline #%d — stress rising.)[/color]"
-		% _declines
-	)
+	_set_dialogue("[color=#d94c4c]Call declined. The queue will retry.\n(Decline #%d — stress rising.)[/color]" % _declines)
 	_set_incoming_ringing(false)
-	_accept_btn.visible = false
-	_decline_btn.visible = false
-	await get_tree().create_timer(1.2).timeout
-	if not is_inside_tree():
+	await _pause(1.0)
+	if not _alive():
 		return
 	if _declines >= 2:
 		GameState.add_stress(10.0)
-		_set_dialogue(
-			"[color=#e0a030]Queue override — call forced to your headset.\nQA noted the declines.[/color]"
-		)
-		await get_tree().create_timer(0.9).timeout
-		if not is_inside_tree():
+		_pulse_stress()
+		_set_dialogue("[color=#e0a030]Queue override — the call is forced onto your headset.[/color]")
+		await _pause(0.7)
+		if not _alive():
 			return
+		_busy = false
 		_on_accept_pressed()
 	else:
+		_busy = false
 		_enter_ring()
 
 
+func _apply_issue_icon() -> void:
+	if _issue_icon == null:
+		return
+	var rel := str(_ArtLibrary.issue_icon_rel(str(_call.get("call_type", ""))))
+	var tex: Texture2D = _ArtLibrary.load_texture(rel) if rel != "" else null
+	_issue_icon.texture = tex
+	_issue_icon.visible = tex != null
+	if _issue_icon.get_parent():
+		_issue_icon.get_parent().visible = tex != null
+
+
+func _enter_greet() -> void:
+	if not _alive():
+		return
+	var greet: Dictionary = _call.get("greet", {})
+	if greet.is_empty():
+		_greet_score = 80.0
+		_greet_note = "No greeting beat on this ticket."
+		_enter_name_check()
+		return
+	_phase = Phase.GREET
+	_busy = false
+	_phase_label.text = "GREET"
+	_phase_label.add_theme_color_override("font_color", ACCENT)
+	var ring: Dictionary = _call.get("ring", {})
+	_set_dialogue("[b]%s[/b] %s\n\n[color=#8a9ba8]%s[/color]" % [
+		_caller_short(),
+		str(ring.get("intro", "")),
+		str(greet.get("hint", "Type a greeting.")),
+	])
+	_show_phase_widgets()
+	_sync_second_display()
+	if _greet_edit:
+		_greet_edit.grab_focus()
+
+
+func _on_greet_submit() -> void:
+	if _phase != Phase.GREET or _busy or _on_hold:
+		return
+	_busy = true
+	var pack: Dictionary = _GradeRules.score_greeting(_greet_edit.text if _greet_edit else "")
+	_greet_score = float(pack.get("score", 0.0))
+	_greet_note = str(pack.get("note", ""))
+	_greet_rude = bool(pack.get("rude", false))
+	if _greet_rude:
+		GameState.add_stress(10.0)
+		_pulse_stress()
+	elif _greet_score < 50.0:
+		GameState.add_stress(4.0)
+		_pulse_stress()
+	elif _greet_score >= 95.0:
+		GameState.relieve_stress(2.0)
+	if not _alive():
+		return
+	var greet: Dictionary = _call.get("greet", {})
+	var bad: bool = _greet_score < 50.0
+	var reply_key := "ack_bad" if bad else "ack_good"
+	var line_key := "ack_bad_line_id" if bad else "ack_good_line_id"
+	var reply := str(greet.get(reply_key, "…"))
+	var line_id := str(greet.get(line_key, ""))
+	_speak_line(line_id, reply)
+	var said := _greet_edit.text.strip_edges() if _greet_edit else ""
+	var tint := DANGER if bad else ACCENT
+	_set_dialogue("[color=#8a9ba8]You: %s[/color]\n[color=#%s][b]%s[/b] %s[/color]" % [
+		said,
+		tint.to_html(false),
+		_caller_short(),
+		reply,
+	])
+	_show_phase_widgets()
+	await _pause(0.75)
+	if not _alive():
+		return
+	_enter_name_check()
+
+
 func _enter_name_check() -> void:
+	if not _alive():
+		return
 	_phase = Phase.NAME_CHECK
+	_busy = false
 	_phase_label.text = "NAME CHECK"
 	_phase_label.add_theme_color_override("font_color", ACCENT)
-	_sync_second_display()
 	var nc: Dictionary = _call.get("name_check", {})
 	_set_dialogue(str(nc.get("hint", "Type the caller name.")))
-	_name_row.visible = true
-	_ptt_btn.visible = _mic_toggle.button_pressed
-	_name_edit.grab_focus()
+	_show_phase_widgets()
+	_sync_second_display()
+	if _name_edit:
+		_name_edit.grab_focus()
 
 
 func _on_name_submit() -> void:
-	if _phase != Phase.NAME_CHECK:
+	if _phase != Phase.NAME_CHECK or _busy or _on_hold:
 		return
 	var nc: Dictionary = _call.get("name_check", {})
-	var expected := str(_call.get("caller_name", "")).strip_edges().to_lower()
-	var typed := _name_edit.text.strip_edges().to_lower()
+	var expected := _GradeRules.normalize_name(str(_call.get("caller_name", "")))
+	var typed := _GradeRules.normalize_name(_name_edit.text if _name_edit else "")
 	if typed == expected and expected != "":
 		_name_ok = true
+		_busy = true
 		GameState.relieve_stress(5.0)
-		_name_row.visible = false
 		var reply := str(nc.get("correct_reply", "Got it."))
 		_speak_line(str(nc.get("correct_line_id", "name_correct")), reply)
-		_set_dialogue("[color=#3dba9c]%s[/color]" % reply)
-		await get_tree().create_timer(1.1).timeout
-		if not is_inside_tree():
+		_set_dialogue("[color=#3dba9c][b]%s[/b] %s[/color]" % [_caller_short(), reply])
+		_show_phase_widgets()
+		await _pause(0.75)
+		if not _alive():
 			return
 		_enter_diagnose()
 	else:
 		_name_attempts += 1
 		GameState.add_stress(float(nc.get("stress_wrong", 12.0)))
 		_pulse_stress()
+		if not _alive():
+			return
 		var wrong := str(nc.get("wrong_reply", "Wrong name."))
 		_speak_line(str(nc.get("wrong_line_id", "name_wrong")), wrong)
-		_set_dialogue("[color=#d94c4c]%s[/color]" % wrong)
-		_name_edit.text = ""
-		_name_edit.grab_focus()
+		_set_dialogue("[color=#d94c4c][b]%s[/b] %s[/color]" % [_caller_short(), wrong])
+		if _name_edit:
+			_name_edit.text = ""
+			_name_edit.grab_focus()
 		var max_attempts := int(nc.get("max_attempts", 2))
 		if _name_attempts >= max_attempts:
-			_name_row.visible = false
+			_busy = true
 			_set_dialogue(
-				"[color=#d94c4c]Escalation flag: name mismatch ×%d.\n[/color]Pulling ticket face-value and continuing — QA will notice."
+				"[color=#d94c4c]Name mismatch ×%d. Pulling the ticket at face value. QA will notice.[/color]"
 				% _name_attempts
 			)
-			await get_tree().create_timer(1.4).timeout
-			if not is_inside_tree():
+			_show_phase_widgets()
+			await _pause(0.9)
+			if not _alive():
 				return
 			_enter_diagnose()
 
 
 func _enter_diagnose() -> void:
+	if not _alive():
+		return
 	_phase = Phase.DIAGNOSE
+	_busy = false
 	_phase_label.text = "DIAGNOSE"
 	_phase_label.add_theme_color_override("font_color", ACCENT)
-	_sync_second_display()
 	var diag: Dictionary = _call.get("diagnose", {})
 	_set_dialogue(str(diag.get("prompt", "What's going on?")))
 	_clear_container(_choices)
-	_choices.visible = true
-	# Untyped for-loop: typed `for x: Type in` needs Godot 4.2+.
 	for choice in diag.get("choices", []):
 		if typeof(choice) != TYPE_DICTIONARY:
 			continue
 		var c: Dictionary = choice
 		var btn := Button.new()
 		btn.text = str(c.get("text", "…"))
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 48)
 		_style_choice_button(btn)
 		var captured: Dictionary = c
 		btn.pressed.connect(func() -> void: _on_diagnose_choice(captured))
 		_choices.add_child(btn)
+	_show_phase_widgets()
+	_sync_second_display()
 
 
 func _on_diagnose_choice(choice: Dictionary) -> void:
-	_choices.visible = false
+	if _phase != Phase.DIAGNOSE or _busy or _on_hold:
+		return
+	_busy = true
 	_diagnose_correct = bool(choice.get("correct", false))
 	var stress_hit := float(choice.get("stress", 0.0))
 	if stress_hit > 0.0:
 		GameState.add_stress(stress_hit)
 		_pulse_stress()
+	if not _alive():
+		return
 	var reply := str(choice.get("reply", "…"))
 	var line_id := str(choice.get("line_id", "diagnose_%s" % str(choice.get("id", "x"))))
 	_speak_line(line_id, reply)
 	var tint := ACCENT if _diagnose_correct else DANGER
-	_set_dialogue("[color=#%s]%s[/color]" % [tint.to_html(false), reply])
-	await get_tree().create_timer(1.2).timeout
-	if not is_inside_tree():
+	_set_dialogue("[color=#%s][b]%s[/b] %s[/color]" % [tint.to_html(false), _caller_short(), reply])
+	_show_phase_widgets()
+	await _pause(0.8)
+	if not _alive():
 		return
 	_enter_resolve()
 
 
 func _enter_resolve() -> void:
+	if not _alive():
+		return
 	_phase = Phase.RESOLVE
+	_busy = false
 	_phase_label.text = "RESOLVE"
 	_phase_label.add_theme_color_override("font_color", ACCENT)
-	_sync_second_display()
 	var res: Dictionary = _call.get("resolve", {})
-	_set_dialogue(str(res.get("prompt", "Fix it.")))
+	_set_dialogue(str(res.get("prompt", "Follow the KB.")))
 	_clear_container(_checklist)
-	_checklist.visible = true
 	_expected_step = 0
 	_completed_steps.clear()
 	var steps: Array = res.get("steps", [])
@@ -403,26 +640,31 @@ func _enter_resolve() -> void:
 		btn.text = "☐  %s" % step_label
 		btn.set_meta("step_label", step_label)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 40)
 		_style_choice_button(btn)
 		var idx := i
 		var sid := str(s.get("id", str(i)))
 		btn.pressed.connect(func() -> void: _on_resolve_step(idx, sid, btn))
 		_checklist.add_child(btn)
+	var esc: Dictionary = _call.get("escalate", {})
+	if _escalate_btn:
+		_escalate_btn.text = str(esc.get("label", "Escalate to Tier 2"))
+	_show_phase_widgets()
+	_sync_second_display()
 
 
 func _on_resolve_step(index: int, step_id: String, btn: Button) -> void:
-	if _phase != Phase.RESOLVE:
+	if _phase != Phase.RESOLVE or _busy or _on_hold:
 		return
 	if step_id in _completed_steps:
 		return
 	var res: Dictionary = _call.get("resolve", {})
 	if index != _expected_step:
+		_order_errors += 1
 		GameState.add_stress(float(res.get("wrong_order_stress", 8.0)))
 		_pulse_stress()
-		_set_dialogue(
-			"[color=#d94c4c]Out of order — QA wants the checklist sequential.\nTry the next required step.[/color]"
-		)
+		_set_dialogue("[color=#d94c4c]Out of order. The KB wants the next step, not that one.[/color]")
 		return
 	_completed_steps.append(step_id)
 	_expected_step += 1
@@ -430,127 +672,439 @@ func _on_resolve_step(index: int, step_id: String, btn: Button) -> void:
 	btn.disabled = true
 	var steps: Array = res.get("steps", [])
 	if _completed_steps.size() >= steps.size():
+		_busy = true
+		_finish_local()
+
+
+func _finish_local() -> void:
+	_busy = true
+	var esc: Dictionary = _call.get("escalate", {})
+	var escalate_correct := bool(esc.get("correct", false))
+	var res: Dictionary = _call.get("resolve", {})
+	_escalated = false
+	var reply := ""
+	var line_id := ""
+	if escalate_correct:
+		_resolve_ok = false
+		GameState.add_stress(float(res.get("trap_stress", 10.0)))
+		_pulse_stress()
+		reply = str(res.get("failure_reply", res.get("success_reply", "Still broken.")))
+		line_id = str(res.get("failure_line_id", res.get("success_line_id", "resolve_wrong")))
+	else:
 		_resolve_ok = true
 		GameState.relieve_stress(8.0)
-		_checklist.visible = false
-		var reply := str(res.get("success_reply", "Done."))
-		_speak_line(str(res.get("success_line_id", "resolve_success")), reply)
-		_set_dialogue("[color=#3dba9c]%s[/color]" % reply)
-		await get_tree().create_timer(1.1).timeout
-		if not is_inside_tree():
-			return
+		reply = str(res.get("success_reply", "Done."))
+		line_id = str(res.get("success_line_id", "resolve_success"))
+	if not _alive():
+		return
+	_speak_line(line_id, reply)
+	var tint := ACCENT if _resolve_ok else DANGER
+	_set_dialogue("[color=#%s][b]%s[/b] %s[/color]" % [tint.to_html(false), _caller_short(), reply])
+	_show_phase_widgets()
+	await _pause(0.8)
+	if not _alive():
+		return
+	_enter_close()
+
+
+func _on_escalate_pressed() -> void:
+	if _phase != Phase.RESOLVE or _busy or _on_hold:
+		return
+	_busy = true
+	var esc: Dictionary = _call.get("escalate", {})
+	_escalated = true
+	_resolve_ok = bool(esc.get("correct", false))
+	if _resolve_ok:
+		GameState.relieve_stress(4.0)
+	else:
+		GameState.add_stress(float(esc.get("stress", 6.0)))
+		_pulse_stress()
+	if not _alive():
+		return
+	var reply := str(esc.get("reply", "Okay."))
+	_speak_line(str(esc.get("line_id", "escalate")), reply)
+	var tint := ACCENT if _resolve_ok else DANGER
+	_set_dialogue("[color=#%s][b]%s[/b] %s[/color]" % [tint.to_html(false), _caller_short(), reply])
+	_show_phase_widgets()
+	await _pause(0.8)
+	if not _alive():
+		return
+	_enter_close()
+
+
+func _enter_close() -> void:
+	if not _alive():
+		return
+	var close: Dictionary = _call.get("close", {})
+	var options: Array = close.get("choices", [])
+	if options.is_empty():
+		_tone_score = 80.0
 		_enter_grade()
+		return
+	_phase = Phase.CLOSE
+	_busy = false
+	_phase_label.text = "CLOSE"
+	_phase_label.add_theme_color_override("font_color", ACCENT)
+	_set_dialogue(str(close.get("prompt", "Close the call.")))
+	_clear_container(_choices)
+	for choice in options:
+		if typeof(choice) != TYPE_DICTIONARY:
+			continue
+		var c: Dictionary = choice
+		var btn := Button.new()
+		btn.text = str(c.get("text", "…"))
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 44)
+		_style_choice_button(btn)
+		var captured: Dictionary = c
+		btn.pressed.connect(func() -> void: _on_close_choice(captured))
+		_choices.add_child(btn)
+	_show_phase_widgets()
+	_sync_second_display()
+
+
+func _on_close_choice(choice: Dictionary) -> void:
+	if _phase != Phase.CLOSE or _busy or _on_hold:
+		return
+	_busy = true
+	_tone_score = float(choice.get("tone", 70.0))
+	if _tone_score < 50.0:
+		GameState.add_stress(4.0)
+		_pulse_stress()
+	elif _tone_score >= 90.0 and not _greet_rude:
+		GameState.relieve_stress(2.0)
+	if not _alive():
+		return
+	var reply := str(choice.get("reply", "…"))
+	_speak_line(str(choice.get("line_id", "")), reply)
+	_set_dialogue("[color=#8a9ba8]You: %s[/color]\n[b]%s[/b] %s" % [
+		str(choice.get("text", "")),
+		_caller_short(),
+		reply,
+	])
+	_show_phase_widgets()
+	await _pause(0.7)
+	if not _alive():
+		return
+	_enter_grade()
 
 
 func _enter_grade() -> void:
+	if not _alive():
+		return
 	_phase = Phase.GRADE
+	_busy = false
 	_timing = false
 	_voice.stop()
 	_phase_label.text = "GRADE"
 	_phase_label.add_theme_color_override("font_color", AMBER)
-	_sync_second_display()
 	_incoming_title.text = "CALL CLOSED"
-	_incoming_sub.text = "Awaiting ticket review"
-	var grade := _compute_grade()
+	_incoming_sub.text = "Ticket review"
+	var grade: Dictionary = _compute_grade()
 	GameState.record_grade(grade)
 	_show_grade_card(grade)
 	_set_dialogue(str(grade.get("roast", "")))
-	_next_btn.text = "  Next — End Demo Shift  "
-	_next_btn.visible = true
+	if _is_last_call:
+		_next_btn.text = "  End of day  "
+	else:
+		_next_btn.text = "  Next call  "
+	_show_phase_widgets()
+	_sync_second_display()
+	_refresh_economy()
 
 
 func _on_next_pressed() -> void:
-	match _phase:
-		Phase.GRADE, Phase.DONE:
-			call_finished.emit(_last_grade())
-			restart_requested.emit()
+	if _failed or _phase != Phase.GRADE:
+		return
+	call_finished.emit(_cached_grade)
 
 
 func _compute_grade() -> Dictionary:
-	var name_pct := 100.0 if _name_ok and _name_attempts == 0 else (70.0 if _name_ok else 0.0)
-	if _name_ok and _name_attempts == 1:
-		name_pct = 85.0
-	var diag_pct := 100.0 if _diagnose_correct else 25.0
-	var res_pct := 100.0 if _resolve_ok else 40.0
-	var target := float(_call.get("target_seconds", 90))
-	var speed_pct := 100.0
-	if _elapsed > target:
-		speed_pct = clampf(100.0 - ((_elapsed - target) / target) * 60.0, 20.0, 100.0)
-	var total := name_pct * 0.15 + diag_pct * 0.35 + res_pct * 0.35 + speed_pct * 0.15
-	var letter := GameState.letter_for_percent(total)
-	var roasts: Dictionary = _call.get("grade_roast", {})
-	var points := int(round(total))
-	return {
-		"call_id": str(_call.get("id", "")),
-		"title": str(_call.get("title", "")),
-		"percent": total,
-		"letter": letter,
-		"points": points,
-		"breakdown": {
-			"name": name_pct,
-			"diagnose": diag_pct,
-			"resolve": res_pct,
-			"speed": speed_pct,
-		},
+	return _GradeRules.compose(_call, {
+		"greet_score": _greet_score,
+		"greet_note": _greet_note,
+		"greet_rude": _greet_rude,
+		"name_ok": _name_ok,
+		"name_attempts": _name_attempts,
+		"diagnose_correct": _diagnose_correct,
+		"resolve_ok": _resolve_ok,
+		"escalated": _escalated,
+		"order_errors": _order_errors,
+		"tone_score": _tone_score,
 		"elapsed": _elapsed,
-		"roast": str(roasts.get(letter, "Lead: Noted.")),
-	}
-
-
-func _last_grade() -> Dictionary:
-	return _cached_grade
+	})
 
 
 func _show_grade_card(grade: Dictionary) -> void:
 	_cached_grade = grade
-	_grade_panel.visible = true
 	var body: VBoxContainer = _grade_panel.get_node("Margin/VBox")
 	_clear_container(body)
-
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var badge_rel := str(_ArtLibrary.grade_badge_rel(str(grade.get("letter", ""))))
+	var badge_tex: Texture2D = _ArtLibrary.load_texture(badge_rel)
+	if badge_tex != null:
+		var badge := TextureRect.new()
+		badge.texture = badge_tex
+		badge.custom_minimum_size = Vector2(72, 72)
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		head.add_child(badge)
+	var head_text := VBoxContainer.new()
+	head_text.size_flags_horizontal = SIZE_EXPAND_FILL
+	head_text.alignment = BoxContainer.ALIGNMENT_CENTER
 	var title := Label.new()
-	title.text = "Ticket Review — %s" % str(grade.get("title", ""))
-	title.add_theme_font_size_override("font_size", 20)
+	title.text = "%s — %s" % [str(grade.get("ticket_id", "")), str(grade.get("title", ""))]
+	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", TEXT)
-	body.add_child(title)
-
+	head_text.add_child(title)
 	var letter := Label.new()
-	letter.text = "%s  ·  %d pts" % [str(grade.get("letter", "?")), int(grade.get("points", 0))]
-	letter.add_theme_font_size_override("font_size", 40)
+	var letter_name := str(grade.get("letter", "?"))
+	if badge_tex != null:
+		letter.text = "QA %d   ·   %s" % [int(grade.get("points", 0)), GameState.money(int(grade.get("bonus", 0)))]
+	else:
+		letter.text = "%s   ·   QA %d   ·   %s" % [
+			letter_name,
+			int(grade.get("points", 0)),
+			GameState.money(int(grade.get("bonus", 0))),
+		]
+	letter.add_theme_font_size_override("font_size", 22)
 	letter.add_theme_color_override("font_color", AMBER)
-	body.add_child(letter)
+	head_text.add_child(letter)
+	head.add_child(head_text)
+	body.add_child(head)
+	var reasons: Array = grade.get("reasons", [])
+	for reason in reasons:
+		var line := Label.new()
+		line.text = str(reason)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_font_size_override("font_size", 13)
+		line.add_theme_color_override("font_color", TEXT)
+		body.add_child(line)
+	var roast := Label.new()
+	roast.text = str(grade.get("roast", ""))
+	roast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	roast.add_theme_font_size_override("font_size", 13)
+	roast.add_theme_color_override("font_color", MUTED)
+	body.add_child(roast)
 
-	var bd: Dictionary = grade.get("breakdown", {})
-	var lines := Label.new()
-	lines.text = "Name %d%% · Diagnose %d%% · Resolve %d%% · Speed %d%%\nTime %s (target %ss)" % [
-		int(bd.get("name", 0)),
-		int(bd.get("diagnose", 0)),
-		int(bd.get("resolve", 0)),
-		int(bd.get("speed", 0)),
-		_format_clock(float(grade.get("elapsed", 0.0))),
-		str(_call.get("target_seconds", 90)),
-	]
-	lines.add_theme_font_size_override("font_size", 13)
-	lines.add_theme_color_override("font_color", MUTED)
-	body.add_child(lines)
+
+func _begin_hold() -> void:
+	if _on_hold or _busy or _failed or not _phase_can_hold():
+		return
+	_on_hold = true
+	_hold_warned = false
+	var hold: Dictionary = _call.get("hold", {})
+	_patience_max = float(hold.get("patience", 20.0))
+	_patience = _patience_max
+	_ensure_minigame()
+	_minigame.begin()
+	_phase_label.text = "ON HOLD"
+	_phase_label.add_theme_color_override("font_color", AMBER)
+	_set_dialogue("[color=#e0a030]On hold. Sort the side queue — it eases stress slowly, and the call clock keeps running.[/color]")
+	_show_phase_widgets()
+	_place_minigame()
+	_refresh_hold_ui()
+	_sync_second_display()
 
 
-# --- Voice / AV helpers -----------------------------------------------------
+func _end_hold(forced: bool) -> void:
+	if not _on_hold:
+		return
+	_on_hold = false
+	if _minigame:
+		_minigame.end_round()
+	SecondDisplay.detach_hold()
+	_park_minigame()
+	if not _alive():
+		return
+	_phase_label_for_phase()
+	_show_phase_widgets()
+	if forced:
+		var hold: Dictionary = _call.get("hold", {})
+		GameState.add_stress(float(hold.get("snap_stress", 12.0)))
+		_pulse_stress()
+		_set_dialogue("[color=#d94c4c]They came off hold angry. Patience is gone, and so is a chunk of the stress bar.[/color]")
+	else:
+		_set_dialogue("[color=#8a9ba8]Back from hold. They're still on the line.[/color]")
+	_sync_second_display()
+
+
+func _silent_end_hold() -> void:
+	_on_hold = false
+	if _minigame and is_instance_valid(_minigame):
+		_minigame.end_round()
+	SecondDisplay.detach_hold()
+	_park_minigame()
+	if _hold_panel:
+		_hold_panel.visible = false
+
+
+func _ensure_minigame() -> void:
+	if _minigame != null and is_instance_valid(_minigame):
+		return
+	_minigame = _HoldMinigame.new()
+	_minigame.sorted_ok.connect(_on_hold_ok)
+	_minigame.sorted_bad.connect(_on_hold_bad)
+	_park_minigame()
+
+
+func _park_minigame() -> void:
+	if _minigame == null or _hold_host == null or not is_instance_valid(_minigame):
+		return
+	if _minigame.get_parent() == _hold_host:
+		return
+	if _minigame.get_parent():
+		_minigame.get_parent().remove_child(_minigame)
+	_hold_host.add_child(_minigame)
+	_minigame.fit_host()
+
+
+func _place_minigame() -> void:
+	if _minigame == null or not _on_hold:
+		return
+	var remote: bool = SecondDisplay.attach_hold(_minigame)
+	if not remote:
+		_park_minigame()
+	_minigame.fit_host()
+	if _hold_remote_note:
+		_hold_remote_note.visible = remote
+	if _hold_host:
+		_hold_host.visible = not remote
+
+
+func _on_hold_ok() -> void:
+	if not _on_hold or not GameState.shift_active:
+		return
+	GameState.relieve_stress(1.2)
+
+
+func _on_hold_bad() -> void:
+	if not _on_hold or not GameState.shift_active:
+		return
+	GameState.add_stress(2.0)
+	_pulse_stress()
+
+
+func _on_hold_surface_lost() -> void:
+	if _on_hold and is_inside_tree():
+		_place_minigame()
+
+
+func _on_settings_changed() -> void:
+	if _on_hold:
+		call_deferred("_place_minigame")
+
+
+func _refresh_hold_ui() -> void:
+	var secs := 0
+	if _patience > 0.0:
+		secs = int(_patience)
+		if float(secs) < _patience:
+			secs += 1
+	if _hold_banner:
+		_hold_banner.text = "ON HOLD · patience %ds" % secs
+	if _minigame:
+		var ratio := 0.0
+		if _patience_max > 0.0:
+			ratio = clampf(_patience / _patience_max, 0.0, 1.0)
+		_minigame.set_patience(ratio, secs)
+
+
+func _phase_can_hold() -> bool:
+	return (
+		_phase == Phase.GREET
+		or _phase == Phase.NAME_CHECK
+		or _phase == Phase.DIAGNOSE
+		or _phase == Phase.RESOLVE
+	)
+
+
+func _phase_label_for_phase() -> void:
+	if _phase_label == null:
+		return
+	match _phase:
+		Phase.RING:
+			_phase_label.text = "INCOMING"
+		Phase.GREET:
+			_phase_label.text = "GREET"
+		Phase.NAME_CHECK:
+			_phase_label.text = "NAME CHECK"
+		Phase.DIAGNOSE:
+			_phase_label.text = "DIAGNOSE"
+		Phase.RESOLVE:
+			_phase_label.text = "RESOLVE"
+		Phase.CLOSE:
+			_phase_label.text = "CLOSE"
+		Phase.GRADE:
+			_phase_label.text = "GRADE"
+		_:
+			_phase_label.text = "DONE"
+
+
+func _show_phase_widgets() -> void:
+	var live := not _on_hold and not _failed and GameState.shift_active
+	if _greet_row:
+		_greet_row.visible = live and _phase == Phase.GREET and not _busy
+	if _name_row:
+		_name_row.visible = live and _phase == Phase.NAME_CHECK and not _busy
+	if _choices:
+		_choices.visible = live and not _busy and (_phase == Phase.DIAGNOSE or _phase == Phase.CLOSE)
+	if _checklist:
+		_checklist.visible = live and _phase == Phase.RESOLVE and not _busy
+	if _escalate_btn:
+		_escalate_btn.visible = live and _phase == Phase.RESOLVE and not _busy
+	if _grade_panel:
+		_grade_panel.visible = _phase == Phase.GRADE and not _failed
+	if _next_btn:
+		_next_btn.visible = _phase == Phase.GRADE and not _failed
+	if _hold_btn:
+		_hold_btn.visible = live and not _busy and _phase_can_hold()
+	if _hold_panel:
+		_hold_panel.visible = _on_hold and not _failed
+	if _ptt_btn and _mic_toggle and _name_row:
+		_ptt_btn.visible = _name_row.visible and _mic_toggle.button_pressed
+
+
+func _alive() -> bool:
+	return is_inside_tree() and GameState.shift_active and not _failed
+
+
+func _pause(seconds: float) -> void:
+	if not is_inside_tree():
+		return
+	if fast_timers:
+		await get_tree().process_frame
+		return
+	await get_tree().create_timer(seconds).timeout
+
+
+func _caller_short() -> String:
+	var name := str(_call.get("caller_name", "Caller"))
+	var parts := name.split(" ")
+	if parts.is_empty():
+		return name
+	return str(parts[0])
+
 
 func _speak_line(line_id: String, text: String) -> void:
 	if line_id == "" or text == "":
 		return
-	# Explicit bool: 4.1 rejects := when the callee type was only Node (Variant return).
 	var baked: bool = _voice.speak(line_id, text)
+	if _voice_status == null:
+		return
 	if baked:
-		_voice_status.text = "♪ Playing baked line · %s" % line_id
+		_voice_status.text = "♪ %s" % line_id
 	elif _voice.has_clip(line_id):
 		_voice_status.text = "♪ %s" % line_id
 	else:
-		_voice_status.text = "Text-only (no clip: %s.ogg) · OS TTS if available" % line_id
+		_voice_status.text = "Caption only · %s" % line_id
 
 
 func _on_voice_started(line_id: String) -> void:
-	_voice_status.text = "♪ %s" % line_id
+	if _voice_status:
+		_voice_status.text = "♪ %s" % line_id
 
 
 func _on_voice_finished(_line_id: String) -> void:
@@ -573,8 +1127,7 @@ func _on_mic_status(_active: bool, message: String) -> void:
 
 
 func _on_mic_transcript(text: String) -> void:
-	# Future STT fills the name field; v1 stub emits "".
-	if text.strip_edges() != "" and _phase == Phase.NAME_CHECK:
+	if text.strip_edges() != "" and _phase == Phase.NAME_CHECK and _name_edit:
 		_name_edit.text = text.strip_edges()
 
 
@@ -589,8 +1142,7 @@ func _on_cam_toggled(pressed: bool) -> void:
 
 func _on_mic_toggled(pressed: bool) -> void:
 	_av.set_mic_enabled(pressed)
-	if _ptt_btn:
-		_ptt_btn.visible = pressed and _phase == Phase.NAME_CHECK and _name_row.visible
+	_show_phase_widgets()
 
 
 func _on_ptt_down() -> void:
@@ -601,142 +1153,180 @@ func _on_ptt_up() -> void:
 	_av.stop_push_to_talk()
 
 
-# --- UI build ---------------------------------------------------------------
-
-func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(bg)
-
-	# Subtle desk wash
-	var wash := ColorRect.new()
-	wash.color = Color(0.12, 0.18, 0.22, 0.55)
-	wash.set_anchors_preset(PRESET_TOP_WIDE)
-	wash.offset_bottom = 72.0
-	add_child(wash)
-
-	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	root.offset_left = 16
-	root.offset_top = 10
-	root.offset_right = -16
-	root.offset_bottom = -12
-	root.add_theme_constant_override("separation", 10)
-	add_child(root)
-
-	root.add_child(_build_top_bar())
-	root.add_child(_build_workspace())
-
-
-func _build_top_bar() -> Control:
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 14)
-	bar.custom_minimum_size = Vector2(0, 56)
-
-	var brand_box := VBoxContainer.new()
-	brand_box.add_theme_constant_override("separation", 0)
-	var brand := Label.new()
-	brand.text = "NORTHWAVE DESK"
-	brand.add_theme_font_size_override("font_size", 18)
-	brand.add_theme_color_override("font_color", ACCENT)
-	brand_box.add_child(brand)
-	_agent_label = Label.new()
-	_agent_label.text = "Floor 2 · Softphone · Agent Station"
-	_agent_label.add_theme_font_size_override("font_size", 11)
-	_agent_label.add_theme_color_override("font_color", MUTED)
-	brand_box.add_child(_agent_label)
-	bar.add_child(brand_box)
-
-	var mid := HBoxContainer.new()
-	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid.add_theme_constant_override("separation", 16)
-	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-
-	_phase_label = Label.new()
-	_phase_label.text = "IDLE"
-	_phase_label.add_theme_font_size_override("font_size", 13)
-	_phase_label.add_theme_color_override("font_color", MUTED)
-	mid.add_child(_phase_label)
-
-	_clock_label = Label.new()
-	_clock_label.text = "00:00"
-	_clock_label.add_theme_font_size_override("font_size", 16)
-	_clock_label.add_theme_color_override("font_color", TEXT)
-	mid.add_child(_clock_label)
-
-	_score_label = Label.new()
-	_score_label.text = "Score 0"
-	_score_label.add_theme_font_size_override("font_size", 15)
-	_score_label.add_theme_color_override("font_color", TEXT)
-	mid.add_child(_score_label)
-
-	var stress_box := VBoxContainer.new()
-	stress_box.custom_minimum_size = Vector2(160, 0)
-	_stress_label = Label.new()
-	_stress_label.text = "Stress 20"
-	_stress_label.add_theme_font_size_override("font_size", 11)
-	_stress_label.add_theme_color_override("font_color", MUTED)
-	stress_box.add_child(_stress_label)
-	_stress_bar = ProgressBar.new()
-	_stress_bar.min_value = 0
-	_stress_bar.max_value = 100
-	_stress_bar.value = 20
-	_stress_bar.show_percentage = false
-	_stress_bar.custom_minimum_size = Vector2(160, 12)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = AMBER
-	fill.set_corner_radius_all(2)
-	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = PANEL_EDGE
-	bg_sb.set_corner_radius_all(2)
-	_stress_bar.add_theme_stylebox_override("fill", fill)
-	_stress_bar.add_theme_stylebox_override("background", bg_sb)
-	stress_box.add_child(_stress_bar)
-	mid.add_child(stress_box)
-	bar.add_child(mid)
-
-	_settings_btn = Button.new()
-	_settings_btn.text = "Settings"
-	_settings_btn.tooltip_text = "Settings (Esc) — second window / dual display"
-	_settings_btn.custom_minimum_size = Vector2(84, 40)
-	_style_ghost_button(_settings_btn)
-	_settings_btn.add_theme_font_size_override("font_size", 12)
-	_settings_btn.pressed.connect(_open_settings)
-	bar.add_child(_settings_btn)
-
-	bar.add_child(_build_incoming_control())
-	return bar
-
-
 func _open_settings() -> void:
 	if _settings and _settings.has_method("open"):
 		_settings.open()
 
 
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	bg.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var backdrop: TextureRect = _ArtLibrary.make_backdrop("bg_office_desk.png")
+	if backdrop != null:
+		add_child(backdrop)
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	root.offset_left = 14
+	root.offset_top = 8
+	root.offset_right = -14
+	root.offset_bottom = -10
+	root.add_theme_constant_override("separation", 8)
+	add_child(root)
+	root.add_child(_build_top_bar())
+	root.add_child(_build_workspace())
+
+
+func _build_top_bar() -> Control:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 4)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.custom_minimum_size = Vector2(0, 36)
+	var brand_box := VBoxContainer.new()
+	brand_box.add_theme_constant_override("separation", 0)
+	var brand := Label.new()
+	brand.text = "NORTHWAVE DESK"
+	brand.add_theme_font_size_override("font_size", 16)
+	brand.add_theme_color_override("font_color", ACCENT)
+	brand_box.add_child(brand)
+	_agent_label = Label.new()
+	_agent_label.text = "Floor 2 · Service Desk"
+	_agent_label.add_theme_font_size_override("font_size", 11)
+	_agent_label.add_theme_color_override("font_color", MUTED)
+	brand_box.add_child(_agent_label)
+	row.add_child(brand_box)
+	var mid := HBoxContainer.new()
+	mid.size_flags_horizontal = SIZE_EXPAND_FILL
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 14)
+	_queue_label = Label.new()
+	_queue_label.text = "Call 1/8"
+	_queue_label.add_theme_font_size_override("font_size", 14)
+	_queue_label.add_theme_color_override("font_color", TEXT)
+	mid.add_child(_queue_label)
+	_floor_label = Label.new()
+	_floor_label.text = "9:00 AM"
+	_floor_label.add_theme_font_size_override("font_size", 14)
+	_floor_label.add_theme_color_override("font_color", TEXT)
+	mid.add_child(_floor_label)
+	_try_icon(mid, "icons/icon_money.png", 18)
+	_economy_label = Label.new()
+	_economy_label.text = "Bonus $0 · Bank $0"
+	_economy_label.add_theme_font_size_override("font_size", 13)
+	_economy_label.add_theme_color_override("font_color", AMBER)
+	mid.add_child(_economy_label)
+	row.add_child(mid)
+	_settings_btn = Button.new()
+	_settings_btn.text = "Settings"
+	_settings_btn.custom_minimum_size = Vector2(84, 34)
+	_style_ghost_button(_settings_btn)
+	_settings_btn.pressed.connect(_open_settings)
+	row.add_child(_settings_btn)
+	row.add_child(_build_incoming_control())
+	wrap.add_child(row)
+	wrap.add_child(_build_stress_row())
+	return wrap
+
+
+func _build_stress_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_phase_label = Label.new()
+	_phase_label.text = "IDLE"
+	_phase_label.custom_minimum_size = Vector2(110, 0)
+	_phase_label.add_theme_font_size_override("font_size", 13)
+	_phase_label.add_theme_color_override("font_color", MUTED)
+	row.add_child(_phase_label)
+	_clock_label = Label.new()
+	_clock_label.text = "0:00"
+	_clock_label.add_theme_font_size_override("font_size", 16)
+	_clock_label.add_theme_color_override("font_color", TEXT)
+	row.add_child(_clock_label)
+	_score_label = Label.new()
+	_score_label.text = "QA 0"
+	_score_label.add_theme_font_size_override("font_size", 14)
+	_score_label.add_theme_color_override("font_color", TEXT)
+	row.add_child(_score_label)
+	_try_icon(row, "icons/icon_stress.png", 16)
+	_stress_label = Label.new()
+	_stress_label.text = "Stress 16"
+	_stress_label.add_theme_font_size_override("font_size", 12)
+	_stress_label.add_theme_color_override("font_color", MUTED)
+	row.add_child(_stress_label)
+	var gauge := Control.new()
+	gauge.size_flags_horizontal = SIZE_EXPAND_FILL
+	gauge.custom_minimum_size = Vector2(240, 36)
+	_stress_bar = ProgressBar.new()
+	_stress_bar.min_value = 0
+	_stress_bar.max_value = 100
+	_stress_bar.value = 16
+	_stress_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = ACCENT
+	fill.set_corner_radius_all(1)
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = Color("121820")
+	bg_sb.set_corner_radius_all(1)
+	_stress_bar.add_theme_stylebox_override("fill", fill)
+	_stress_bar.add_theme_stylebox_override("background", bg_sb)
+	var frame_tex: Texture2D = _ArtLibrary.load_texture("stress_meter_frame.png")
+	if frame_tex != null:
+		# Hollow measured from the frame: ~2% sides, 22% top, fill ends above the tick rail.
+		_stress_bar.anchor_left = 0.02
+		_stress_bar.anchor_right = 0.98
+		_stress_bar.anchor_top = 0.22
+		_stress_bar.anchor_bottom = 0.70
+		_stress_bar.offset_left = 0
+		_stress_bar.offset_top = 0
+		_stress_bar.offset_right = 0
+		_stress_bar.offset_bottom = 0
+		gauge.add_child(_stress_bar)
+		var frame := TextureRect.new()
+		frame.texture = frame_tex
+		frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		frame.stretch_mode = TextureRect.STRETCH_SCALE
+		frame.mouse_filter = MOUSE_FILTER_IGNORE
+		gauge.add_child(frame)
+	else:
+		_stress_bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_stress_bar.offset_top = 10
+		_stress_bar.offset_bottom = -10
+		gauge.add_child(_stress_bar)
+	row.add_child(gauge)
+	return row
+
+
 func _build_incoming_control() -> Control:
 	_incoming_panel = _panel_container()
-	_incoming_panel.custom_minimum_size = Vector2(220, 52)
-
+	_incoming_panel.custom_minimum_size = Vector2(230, 52)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_bottom", 6)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_bottom", 4)
 	_incoming_panel.add_child(margin)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	margin.add_child(row)
-
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	margin.add_child(h)
 	_ring_dot = ColorRect.new()
 	_ring_dot.custom_minimum_size = Vector2(10, 10)
 	_ring_dot.color = RING_GLOW
-	_ring_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(_ring_dot)
-
+	_ring_dot.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(_ring_dot)
+	_incoming_portrait = TextureRect.new()
+	_incoming_portrait.custom_minimum_size = Vector2(36, 36)
+	_incoming_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_incoming_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_incoming_portrait.size_flags_vertical = SIZE_SHRINK_CENTER
+	_incoming_portrait.visible = false
+	h.add_child(_incoming_portrait)
 	var text_col := VBoxContainer.new()
-	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.size_flags_horizontal = SIZE_EXPAND_FILL
 	text_col.add_theme_constant_override("separation", 0)
 	_incoming_title = Label.new()
 	_incoming_title.text = "INCOMING CALL"
@@ -748,8 +1338,7 @@ func _build_incoming_control() -> Control:
 	_incoming_sub.add_theme_font_size_override("font_size", 12)
 	_incoming_sub.add_theme_color_override("font_color", TEXT)
 	text_col.add_child(_incoming_sub)
-	row.add_child(text_col)
-
+	h.add_child(text_col)
 	var btns := VBoxContainer.new()
 	btns.add_theme_constant_override("separation", 4)
 	_accept_btn = Button.new()
@@ -765,16 +1354,14 @@ func _build_incoming_control() -> Control:
 	_style_ghost_button(_decline_btn)
 	_decline_btn.pressed.connect(_on_decline_pressed)
 	btns.add_child(_decline_btn)
-	row.add_child(btns)
-
+	h.add_child(btns)
 	return _incoming_panel
 
 
 func _build_workspace() -> Control:
 	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 12)
-
+	split.size_flags_vertical = SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 10)
 	split.add_child(_build_ticket_panel())
 	split.add_child(_build_call_panel())
 	split.add_child(_build_av_panel())
@@ -783,26 +1370,23 @@ func _build_workspace() -> Control:
 
 func _build_ticket_panel() -> Control:
 	var panel := _panel_container()
-	panel.custom_minimum_size = Vector2(280, 0)
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
+	panel.custom_minimum_size = Vector2(300, 0)
+	panel.size_flags_vertical = SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	panel.add_child(margin)
-
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 6)
 	margin.add_child(v)
-
 	var header_row := HBoxContainer.new()
 	var header := Label.new()
 	header.text = "ACTIVE TICKET"
 	header.add_theme_font_size_override("font_size", 11)
 	header.add_theme_color_override("font_color", MUTED)
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.size_flags_horizontal = SIZE_EXPAND_FILL
 	header_row.add_child(header)
 	_ticket_voice_badge = Label.new()
 	_ticket_voice_badge.text = "VO: —"
@@ -810,192 +1394,273 @@ func _build_ticket_panel() -> Control:
 	_ticket_voice_badge.add_theme_color_override("font_color", MUTED)
 	header_row.add_child(_ticket_voice_badge)
 	v.add_child(header_row)
-
+	var who := HBoxContainer.new()
+	who.add_theme_constant_override("separation", 8)
+	var frame := Control.new()
+	frame.custom_minimum_size = Vector2(72, 72)
+	who.add_child(frame)
+	_portrait_fallback = ColorRect.new()
+	_portrait_fallback.color = _ArtLibrary.personality_color("calm")
+	_portrait_fallback.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	frame.add_child(_portrait_fallback)
+	_portrait = TextureRect.new()
+	_portrait.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	frame.add_child(_portrait)
+	_portrait_initials = Label.new()
+	_portrait_initials.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_portrait_initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_portrait_initials.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_portrait_initials.add_theme_font_size_override("font_size", 18)
+	_portrait_initials.add_theme_color_override("font_color", TEXT)
+	_portrait_initials.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.add_child(_portrait_initials)
+	var who_text := VBoxContainer.new()
+	who_text.size_flags_horizontal = SIZE_EXPAND_FILL
+	_ticket_caller = Label.new()
+	_ticket_caller.text = "Caller"
+	_ticket_caller.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ticket_caller.add_theme_font_size_override("font_size", 15)
+	_ticket_caller.add_theme_color_override("font_color", TEXT)
+	who_text.add_child(_ticket_caller)
+	_mood_label = Label.new()
+	_mood_label.add_theme_font_size_override("font_size", 11)
+	_mood_label.add_theme_color_override("font_color", MUTED)
+	who_text.add_child(_mood_label)
+	who.add_child(who_text)
+	v.add_child(who)
+	var id_row := HBoxContainer.new()
+	id_row.add_theme_constant_override("separation", 8)
+	var icon_plate := PanelContainer.new()
+	icon_plate.size_flags_vertical = SIZE_SHRINK_CENTER
+	var icon_sb := StyleBoxFlat.new()
+	icon_sb.bg_color = Color("243044")
+	icon_sb.set_corner_radius_all(4)
+	icon_sb.content_margin_left = 3
+	icon_sb.content_margin_right = 3
+	icon_sb.content_margin_top = 3
+	icon_sb.content_margin_bottom = 3
+	icon_plate.add_theme_stylebox_override("panel", icon_sb)
+	_issue_icon = TextureRect.new()
+	_issue_icon.custom_minimum_size = Vector2(32, 32)
+	_issue_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_issue_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_issue_icon.visible = false
+	icon_plate.add_child(_issue_icon)
+	id_row.add_child(icon_plate)
 	_ticket_id = Label.new()
 	_ticket_id.text = "NW-——"
-	_ticket_id.add_theme_font_size_override("font_size", 24)
+	_ticket_id.size_flags_horizontal = SIZE_EXPAND_FILL
+	_ticket_id.add_theme_font_size_override("font_size", 22)
 	_ticket_id.add_theme_color_override("font_color", ACCENT)
-	v.add_child(_ticket_id)
-
+	id_row.add_child(_ticket_id)
+	v.add_child(id_row)
 	_ticket_dept = Label.new()
-	_ticket_dept.text = ""
+	_ticket_dept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ticket_dept.add_theme_font_size_override("font_size", 12)
 	_ticket_dept.add_theme_color_override("font_color", MUTED)
 	v.add_child(_ticket_dept)
-
-	var rule := ColorRect.new()
-	rule.custom_minimum_size = Vector2(0, 1)
-	rule.color = PANEL_EDGE
-	v.add_child(rule)
-
-	var field_lbl := Label.new()
-	field_lbl.text = "REQUESTOR"
-	field_lbl.add_theme_font_size_override("font_size", 10)
-	field_lbl.add_theme_color_override("font_color", MUTED)
-	v.add_child(field_lbl)
-
-	_ticket_caller = Label.new()
-	_ticket_caller.text = "Caller: —"
-	_ticket_caller.add_theme_font_size_override("font_size", 15)
-	_ticket_caller.add_theme_color_override("font_color", TEXT)
-	v.add_child(_ticket_caller)
-
-	var subj_lbl := Label.new()
-	subj_lbl.text = "SUBJECT"
-	subj_lbl.add_theme_font_size_override("font_size", 10)
-	subj_lbl.add_theme_color_override("font_color", MUTED)
-	v.add_child(subj_lbl)
-
 	_ticket_subject = Label.new()
 	_ticket_subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ticket_subject.add_theme_font_size_override("font_size", 14)
+	_ticket_subject.add_theme_font_size_override("font_size", 13)
 	_ticket_subject.add_theme_color_override("font_color", TEXT)
 	v.add_child(_ticket_subject)
-
-	var tip := Label.new()
-	tip.text = "\nTip: Name is on the ticket.\nQA still wants you to type it.\n\nDecline twice forces pickup."
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.add_theme_font_size_override("font_size", 11)
-	tip.add_theme_color_override("font_color", Color(MUTED.r, MUTED.g, MUTED.b, 0.9))
-	v.add_child(tip)
-
+	var kb := Label.new()
+	kb.text = "KB / SOP"
+	kb.add_theme_font_size_override("font_size", 11)
+	kb.add_theme_color_override("font_color", MUTED)
+	v.add_child(kb)
+	_sop_view = RichTextLabel.new()
+	_sop_view.bbcode_enabled = true
+	_sop_view.scroll_active = true
+	_sop_view.size_flags_vertical = SIZE_EXPAND_FILL
+	_sop_view.custom_minimum_size = Vector2(0, 140)
+	_sop_view.add_theme_color_override("default_color", TEXT)
+	_sop_view.add_theme_font_size_override("normal_font_size", 13)
+	_sop_view.text = "[color=#8a9ba8]SOP appears with the ticket. The second window mirrors it.[/color]"
+	v.add_child(_sop_view)
 	return panel
 
 
 func _build_call_panel() -> Control:
 	var panel := _panel_container()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
+	panel.size_flags_horizontal = SIZE_EXPAND_FILL
+	panel.size_flags_vertical = SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	panel.add_child(margin)
-
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	margin.add_child(v)
-
 	var call_hdr := HBoxContainer.new()
+	call_hdr.add_theme_constant_override("separation", 8)
 	var ch := Label.new()
-	ch.text = "CALL WORKSPACE"
+	ch.text = "CALL"
 	ch.add_theme_font_size_override("font_size", 11)
 	ch.add_theme_color_override("font_color", MUTED)
-	ch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ch.size_flags_horizontal = SIZE_EXPAND_FILL
 	call_hdr.add_child(ch)
 	_voice_status = Label.new()
-	_voice_status.text = ""
 	_voice_status.add_theme_font_size_override("font_size", 11)
 	_voice_status.add_theme_color_override("font_color", ACCENT)
 	call_hdr.add_child(_voice_status)
+	_hold_btn = Button.new()
+	_hold_btn.text = "Hold"
+	_hold_btn.visible = false
+	_hold_btn.tooltip_text = "Caller waits. Sort the side queue to ease stress. The call clock keeps running."
+	_style_ghost_button(_hold_btn)
+	_hold_btn.pressed.connect(_begin_hold)
+	call_hdr.add_child(_hold_btn)
 	v.add_child(call_hdr)
-
 	_dialogue = RichTextLabel.new()
 	_dialogue.bbcode_enabled = true
-	_dialogue.fit_content = false
 	_dialogue.scroll_active = true
-	_dialogue.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_dialogue.custom_minimum_size = Vector2(0, 140)
+	_dialogue.size_flags_vertical = SIZE_EXPAND_FILL
+	_dialogue.custom_minimum_size = Vector2(0, 72)
 	_dialogue.add_theme_color_override("default_color", TEXT)
-	_dialogue.add_theme_font_size_override("normal_font_size", 16)
+	_dialogue.add_theme_font_size_override("normal_font_size", 15)
 	v.add_child(_dialogue)
-
+	_greet_row = HBoxContainer.new()
+	_greet_row.visible = false
+	_greet_row.add_theme_constant_override("separation", 8)
+	_greet_edit = LineEdit.new()
+	_greet_edit.placeholder_text = "Hi, how can I help?"
+	_greet_edit.size_flags_horizontal = SIZE_EXPAND_FILL
+	_greet_edit.text_submitted.connect(func(_t: String) -> void: _on_greet_submit())
+	_style_line_edit(_greet_edit)
+	_greet_row.add_child(_greet_edit)
+	var greet_btn := Button.new()
+	greet_btn.text = "Say it"
+	_style_primary_button(greet_btn)
+	greet_btn.pressed.connect(_on_greet_submit)
+	_greet_row.add_child(greet_btn)
+	v.add_child(_greet_row)
 	_name_row = HBoxContainer.new()
 	_name_row.visible = false
 	_name_row.add_theme_constant_override("separation", 8)
 	var name_lbl := Label.new()
-	name_lbl.text = "Caller name"
+	name_lbl.text = "Name"
 	name_lbl.add_theme_color_override("font_color", MUTED)
 	_name_row.add_child(name_lbl)
 	_name_edit = LineEdit.new()
-	_name_edit.placeholder_text = "Type exact name…"
-	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_edit.placeholder_text = "Type the ticket name"
+	_name_edit.size_flags_horizontal = SIZE_EXPAND_FILL
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_name_submit())
 	_style_line_edit(_name_edit)
 	_name_row.add_child(_name_edit)
-
 	_ptt_btn = Button.new()
 	_ptt_btn.text = "Push-to-Talk"
 	_ptt_btn.visible = false
-	_ptt_btn.tooltip_text = "Hold to record (STT stub — typed name still required in v1)"
 	_style_ghost_button(_ptt_btn)
 	_ptt_btn.button_down.connect(_on_ptt_down)
 	_ptt_btn.button_up.connect(_on_ptt_up)
 	_name_row.add_child(_ptt_btn)
-
 	var submit := Button.new()
 	submit.text = "Confirm"
 	_style_primary_button(submit)
 	submit.pressed.connect(_on_name_submit)
 	_name_row.add_child(submit)
 	v.add_child(_name_row)
-
 	_choices = VBoxContainer.new()
 	_choices.visible = false
-	_choices.add_theme_constant_override("separation", 8)
+	_choices.add_theme_constant_override("separation", 6)
 	v.add_child(_choices)
-
 	_checklist = VBoxContainer.new()
 	_checklist.visible = false
-	_checklist.add_theme_constant_override("separation", 8)
+	_checklist.add_theme_constant_override("separation", 6)
 	v.add_child(_checklist)
-
+	_escalate_btn = Button.new()
+	_escalate_btn.visible = false
+	_escalate_btn.text = "Escalate to Tier 2"
+	_style_ghost_button(_escalate_btn)
+	_escalate_btn.pressed.connect(_on_escalate_pressed)
+	v.add_child(_escalate_btn)
+	_hold_panel = _panel_container()
+	_hold_panel.visible = false
+	_hold_panel.size_flags_vertical = SIZE_EXPAND_FILL
+	var hold_margin := MarginContainer.new()
+	hold_margin.add_theme_constant_override("margin_left", 8)
+	hold_margin.add_theme_constant_override("margin_right", 8)
+	hold_margin.add_theme_constant_override("margin_top", 8)
+	hold_margin.add_theme_constant_override("margin_bottom", 8)
+	_hold_panel.add_child(hold_margin)
+	var hold_col := VBoxContainer.new()
+	hold_col.add_theme_constant_override("separation", 6)
+	hold_margin.add_child(hold_col)
+	var hold_head := HBoxContainer.new()
+	_hold_banner = Label.new()
+	_hold_banner.text = "ON HOLD"
+	_hold_banner.size_flags_horizontal = SIZE_EXPAND_FILL
+	_hold_banner.add_theme_color_override("font_color", AMBER)
+	hold_head.add_child(_hold_banner)
+	var resume := Button.new()
+	resume.text = "Resume call"
+	_style_primary_button(resume)
+	resume.pressed.connect(func() -> void: _end_hold(false))
+	hold_head.add_child(resume)
+	hold_col.add_child(hold_head)
+	_hold_remote_note = Label.new()
+	_hold_remote_note.text = "Sorter is on the KB window. Resume before their patience runs out."
+	_hold_remote_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hold_remote_note.visible = false
+	_hold_remote_note.add_theme_font_size_override("font_size", 12)
+	_hold_remote_note.add_theme_color_override("font_color", MUTED)
+	hold_col.add_child(_hold_remote_note)
+	_hold_host = Control.new()
+	_hold_host.custom_minimum_size = Vector2(0, 180)
+	_hold_host.size_flags_vertical = SIZE_EXPAND_FILL
+	hold_col.add_child(_hold_host)
+	v.add_child(_hold_panel)
 	_grade_panel = _panel_container()
 	_grade_panel.visible = false
 	var gmargin := MarginContainer.new()
 	gmargin.name = "Margin"
-	gmargin.add_theme_constant_override("margin_left", 14)
-	gmargin.add_theme_constant_override("margin_right", 14)
-	gmargin.add_theme_constant_override("margin_top", 10)
-	gmargin.add_theme_constant_override("margin_bottom", 10)
+	gmargin.add_theme_constant_override("margin_left", 12)
+	gmargin.add_theme_constant_override("margin_right", 12)
+	gmargin.add_theme_constant_override("margin_top", 8)
+	gmargin.add_theme_constant_override("margin_bottom", 8)
 	_grade_panel.add_child(gmargin)
 	var gv := VBoxContainer.new()
 	gv.name = "VBox"
-	gv.add_theme_constant_override("separation", 8)
+	gv.add_theme_constant_override("separation", 4)
 	gmargin.add_child(gv)
 	v.add_child(_grade_panel)
-
 	_next_btn = Button.new()
 	_next_btn.visible = false
-	_next_btn.custom_minimum_size = Vector2(0, 42)
+	_next_btn.custom_minimum_size = Vector2(0, 40)
 	_style_primary_button(_next_btn)
 	_next_btn.pressed.connect(_on_next_pressed)
 	v.add_child(_next_btn)
-
 	return panel
 
 
 func _build_av_panel() -> Control:
 	var panel := _panel_container()
-	panel.custom_minimum_size = Vector2(200, 0)
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
+	panel.custom_minimum_size = Vector2(196, 0)
+	panel.size_flags_vertical = SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
 	panel.add_child(margin)
-
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 6)
 	margin.add_child(v)
-
 	var hdr := Label.new()
 	hdr.text = "AGENT AV"
 	hdr.add_theme_font_size_override("font_size", 11)
 	hdr.add_theme_color_override("font_color", MUTED)
 	v.add_child(hdr)
-
 	_softphone_label = Label.new()
 	_softphone_label.text = "Softphone · —"
 	_softphone_label.add_theme_font_size_override("font_size", 11)
 	_softphone_label.add_theme_color_override("font_color", ACCENT)
 	v.add_child(_softphone_label)
-
-	# Webcam preview frame
 	var cam_frame := PanelContainer.new()
 	var cam_sb := StyleBoxFlat.new()
 	cam_sb.bg_color = TICKET_BG
@@ -1003,25 +1668,20 @@ func _build_av_panel() -> Control:
 	cam_sb.border_color = PANEL_EDGE
 	cam_sb.set_corner_radius_all(4)
 	cam_frame.add_theme_stylebox_override("panel", cam_sb)
-	cam_frame.custom_minimum_size = Vector2(0, 120)
+	cam_frame.custom_minimum_size = Vector2(0, 96)
 	v.add_child(cam_frame)
-
 	var cam_stack := Control.new()
-	cam_stack.custom_minimum_size = Vector2(176, 116)
+	cam_stack.custom_minimum_size = Vector2(160, 90)
 	cam_frame.add_child(cam_stack)
-
 	var cam_bg := ColorRect.new()
 	cam_bg.color = Color("0e141c")
 	cam_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	cam_stack.add_child(cam_bg)
-
 	_cam_preview = TextureRect.new()
 	_cam_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_cam_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_cam_preview.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_cam_preview.modulate = Color(0.5, 0.55, 0.6, 1)
 	cam_stack.add_child(_cam_preview)
-
 	var cam_placeholder := Label.new()
 	cam_placeholder.text = "WEBCAM\nOFFLINE"
 	cam_placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1029,56 +1689,57 @@ func _build_av_panel() -> Control:
 	cam_placeholder.add_theme_font_size_override("font_size", 12)
 	cam_placeholder.add_theme_color_override("font_color", MUTED)
 	cam_placeholder.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	cam_placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_placeholder.mouse_filter = MOUSE_FILTER_IGNORE
 	cam_stack.add_child(cam_placeholder)
-	# Keep placeholder behind texture when live — hide when texture set via status.
 	_cam_preview.set_meta("placeholder", cam_placeholder)
-
 	_cam_status = Label.new()
 	_cam_status.text = "Camera off — opt in below"
 	_cam_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cam_status.add_theme_font_size_override("font_size", 10)
 	_cam_status.add_theme_color_override("font_color", MUTED)
 	v.add_child(_cam_status)
-
 	_cam_toggle = CheckButton.new()
 	_cam_toggle.text = "Enable camera"
 	_cam_toggle.add_theme_color_override("font_color", TEXT)
 	_cam_toggle.toggled.connect(_on_cam_toggled)
 	v.add_child(_cam_toggle)
-
-	var rule := ColorRect.new()
-	rule.custom_minimum_size = Vector2(0, 1)
-	rule.color = PANEL_EDGE
-	v.add_child(rule)
-
 	_mic_status = Label.new()
 	_mic_status.text = "Mic off — type names"
 	_mic_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mic_status.add_theme_font_size_override("font_size", 10)
 	_mic_status.add_theme_color_override("font_color", MUTED)
 	v.add_child(_mic_status)
-
 	_mic_toggle = CheckButton.new()
 	_mic_toggle.text = "Enable mic (PTT)"
 	_mic_toggle.add_theme_color_override("font_color", TEXT)
 	_mic_toggle.toggled.connect(_on_mic_toggled)
 	v.add_child(_mic_toggle)
-
 	var note := Label.new()
-	note.text = "AV is optional. Missing devices never block the call — keyboard name entry always works."
+	note.text = "Camera and mic are optional. The keyboard always works. Hold is on the call panel."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_font_size_override("font_size", 10)
-	note.add_theme_color_override("font_color", Color(MUTED.r, MUTED.g, MUTED.b, 0.85))
+	note.add_theme_color_override("font_color", MUTED)
 	v.add_child(note)
-
 	return panel
+
+
+func _try_icon(parent: Node, rel: String, size: float) -> void:
+	var tex: Texture2D = _ArtLibrary.load_texture(rel)
+	if tex == null:
+		return
+	var rect := TextureRect.new()
+	rect.texture = tex
+	rect.custom_minimum_size = Vector2(size, size)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.size_flags_vertical = SIZE_SHRINK_CENTER
+	parent.add_child(rect)
 
 
 func _panel_container() -> PanelContainer:
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = PANEL
+	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, 0.90)
 	sb.set_border_width_all(1)
 	sb.border_color = PANEL_EDGE
 	sb.set_corner_radius_all(4)
@@ -1134,8 +1795,8 @@ func _style_choice_button(btn: Button) -> void:
 	normal.set_corner_radius_all(3)
 	normal.content_margin_left = 12
 	normal.content_margin_right = 12
-	normal.content_margin_top = 10
-	normal.content_margin_bottom = 10
+	normal.content_margin_top = 8
+	normal.content_margin_bottom = 8
 	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
 	hover.border_color = ACCENT
 	hover.bg_color = Color(0.14, 0.22, 0.28)
@@ -1157,8 +1818,8 @@ func _style_line_edit(edit: LineEdit) -> void:
 	sb.set_corner_radius_all(3)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	edit.add_theme_stylebox_override("normal", sb)
 	var focus: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
 	focus.border_color = ACCENT
@@ -1168,20 +1829,29 @@ func _style_line_edit(edit: LineEdit) -> void:
 
 
 func _set_dialogue(bbcode: String) -> void:
-	_dialogue.text = bbcode
+	if _dialogue:
+		_dialogue.text = bbcode
 
 
 func _clear_container(node: Node) -> void:
-	for child in node.get_children():
-		child.queue_free()
+	if node == null:
+		return
+	# free() now, not queue_free(): a queued child still occupies index 0
+	# for the rest of the frame and would swallow the next click.
+	var kids: Array = node.get_children()
+	for child in kids:
+		node.remove_child(child)
+		child.free()
 
 
 func _format_clock(seconds: float) -> String:
 	var s := int(seconds)
-	return "%02d:%02d" % [s / 60, s % 60]
+	return "%d:%02d" % [int(s / 60.0), s % 60]
 
 
 func _on_stress_changed(value: float) -> void:
+	if _stress_bar == null:
+		return
 	_stress_bar.value = value
 	_stress_label.text = "Stress %d" % int(value)
 	var fill: StyleBoxFlat = _stress_bar.get_theme_stylebox("fill") as StyleBoxFlat
@@ -1195,27 +1865,47 @@ func _on_stress_changed(value: float) -> void:
 
 
 func _on_score_changed(value: int) -> void:
-	_score_label.text = "Score %d" % value
+	if _score_label:
+		_score_label.text = "QA %d" % value
+
+
+func _on_clock(text: String) -> void:
+	if _floor_label:
+		_floor_label.text = text
+
+
+func _refresh_economy() -> void:
+	if _economy_label:
+		_economy_label.text = "Bonus %s · Bank %s" % [
+			GameState.money(GameState.unbanked_bonus()),
+			GameState.money(GameState.bank),
+		]
 
 
 func _pulse_stress() -> void:
-	_shake_time = 0.35
+	_shake_time = 0.28
 
 
 func _on_shift_failed() -> void:
+	_failed = true
 	_timing = false
+	_on_hold = false
 	_phase = Phase.DONE
-	_voice.stop()
-	_name_row.visible = false
-	_choices.visible = false
-	_checklist.visible = false
-	_set_incoming_ringing(false)
-	_incoming_title.text = "SHIFT FAILED"
-	_incoming_sub.text = "Manager override"
-	_phase_label.text = "FAILED"
+	if _voice:
+		_voice.stop()
+	if _minigame and is_instance_valid(_minigame):
+		_minigame.end_round()
+	SecondDisplay.detach_hold()
+	_show_phase_widgets()
+	if _incoming_title:
+		_incoming_title.text = "FLATLINE"
+		_incoming_sub.text = "Stress 100"
+	if _accept_btn:
+		_accept_btn.visible = false
+	if _decline_btn:
+		_decline_btn.visible = false
+	if _phase_label:
+		_phase_label.text = "FAILED"
+		_phase_label.add_theme_color_override("font_color", DANGER)
+	_set_dialogue("[color=#d94c4c][b]Stress 100.[/b] The morning is about to rewind.[/color]")
 	_sync_second_display()
-	_set_dialogue(
-		"[color=#d94c4c][b]MANAGER OVERRIDE[/b]\nStress hit 100. Shift failed.\nGo touch grass, then clock in again.[/color]"
-	)
-	_next_btn.text = "  Restart Shift  "
-	_next_btn.visible = true

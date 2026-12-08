@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "id": "outage_harper",
+  "call_type": "outage",
+  "title": "Nothing Works",
+  "ticket_id": "NW-14002",
+  "caller_name": "Harper Quinn",
+  "caller_id": "harper_quinn",
+  "department": "Floor Operations",
+  "subject": "Mail, VPN, share, and badge apps are all down",
+  "difficulty": "hard",
+  "target_seconds": 80,
+  "personality": "angry",
+  "mood": "furious",
+  "voice": "AI",
+  "voice_dir": "angry/outage",
+  "stress_passive": 0.24,
+  "overtime_stress": 0.7,
+  "sop": {
+    "kb_id": "NW-KB-INC-01",
+    "title": "Nothing works — incident",
+    "lines": [
+      "Mail, VPN, share, and badge apps down for more than one person is an incident.",
+      "Root cause to pick: building-wide outage. Not a corrupt local profile.",
+      "Close: Escalate as SEV-2 and tell them the bridge owns it.",
+      "Do not reset one password, reimage one laptop, or toggle one VPN.",
+      "Those three local steps are on screen as a trap. Finishing them fails the close."
+    ],
+    "warn": "The Escalate as SEV-2 button is the SOP. The checklist under it is how this call goes wrong."
+  },
+  "grade_roast": {
+    "S": "Lead: You de-escalated a manager. HR would like a word, the good kind.",
+    "A": "Lead: Firm and correct. Nobody got reimaged. Growth.",
+    "B": "Lead: Fixed, but QA could hear your soul leave.",
+    "C": "Lead: The ticket is shut. The relationship is on a PIP.",
+    "D": "Lead: They're on with your manager now. Good luck."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Nothing works. Mail, VPN, the share, the badge app. I have a staff meeting in six minutes and I am not interested in a password reset.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "Caller name is on the ticket. Type it exactly. Spelling counts.",
+    "wrong_reply": "That is not my name. If you cannot read a ticket, put your lead on.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Yes. Now tell me you can see this is not one laptop.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 16
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Hello. Good. Talk to me like this is an incident, because it is.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "Fix the attitude or transfer me. Half the floor is dead in the water.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "Mail, VPN, share, and badge apps are dead, and they say other people are down too. The KB calls that an incident, not a sick laptop.",
+    "choices": [
+      {
+        "id": "outage",
+        "text": "Building-wide outage. More than one system and more than one person.",
+        "correct": true,
+        "reply": "Yes. Building-wide. I checked with two other managers before I called. This is not my PC.",
+        "line_id": "diagnose_outage",
+        "stress": 0
+      },
+      {
+        "id": "reimage",
+        "text": "Local profile corruption. Schedule a reimage and reset their password.",
+        "correct": false,
+        "reply": "You will not reimage my machine in the middle of a floor outage. Absolutely not.",
+        "line_id": "diagnose_reimage",
+        "stress": 16
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "The KB close is Escalate as SEV-2. The steps below are a local-fix trap. Finishing them fails the ticket.",
+    "steps": [
+      {
+        "id": "pw",
+        "text": "Reset only this caller's password."
+      },
+      {
+        "id": "reimage",
+        "text": "Start a network reimage of their laptop."
+      },
+      {
+        "id": "vpn",
+        "text": "Toggle just their VPN profile and ask them to try again."
+      }
+    ],
+    "wrong_order_stress": 12,
+    "trap_stress": 12,
+    "success_reply": "I followed your local steps. Nothing changed, because the building is down.",
+    "success_line_id": "resolve_wrong",
+    "failure_reply": "I followed your local steps. Nothing changed, because the building is down.",
+    "failure_line_id": "resolve_wrong"
+  },
+  "escalate": {
+    "label": "Escalate as SEV-2",
+    "correct": true,
+    "reply": "SEV-2. Good. Tell the bridge the floor cannot work. Page me when mail actually sends.",
+    "line_id": "escalate",
+    "stress": 0
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Fine. We'll work from phones until the bridge clears it. Note that I called it in.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "All right. Keep the ticket updated. I don't want to discover the status from the hallway.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "We'd better not be having this conversation twice.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "I do not sit on hold during an outage. Pick up the line.",
+    "patience": 12,
+    "drain": 1.55,
+    "snap_stress": 16
+  }
+}
