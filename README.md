@@ -40,26 +40,42 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 | **Ready** | Skip the 15-second gap between calls. |
 | **Hold** | Put the caller on the sorter. Hold music plays until you return. |
 
-Settings persist in `user://settings.cfg` (master / ring / music / voice, input device, push-to-talk, caller-ID override). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
+Settings persist in `user://settings.cfg` (master / ring / music / voice, input device, push-to-talk, Python interpreter, caller-ID override). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
 
 ### Voice input (optional)
 
-Push-to-talk records from `AudioServer.input_device` into `user://stt_last.wav`, then runs `python3 tools/stt_helper.py`. With no model, the helper exits 3 and the desk says speech is unavailable. Typing is the fallback.
+Push-to-talk records from `AudioServer.input_device` into `user://stt_last.wav` (the OS user-data path, never a hardcoded `/tmp`). Godot then runs `tools/stt_helper.py`. On Windows it tries `py -3`, then `python`, then `python3`. On Linux and macOS it tries `python3`, then `python`. A full path in Settings overrides that search and is saved as `input/python_path` in `user://settings.cfg`.
 
-To turn recognition on, install one offline backend and leave `python3` on `PATH` (Godot launches it):
+With no model, the helper exits 3 and the desk says speech is unavailable. Typing is the fallback. Settings shows **Python found / not found** and **Model found / not found**. **Test voice** listens for two seconds and prints what came back.
+
+Linux or macOS:
 
 ```bash
-# Vosk (small English model)
 pip install vosk
 # put the unpacked model at tools/models/vosk-model-small-en-us-0.15
 # or set VOSK_MODEL=/path/to/model
 
-# or whisper.cpp
-# build whisper-cli, then:
+# or whisper.cpp — whisper-cli (or whisper-cli.exe) on PATH or in tools/bin
 export WHISPER_MODEL=/path/to/ggml-base.en.bin
 ```
 
-The helper tries Vosk first, then `whisper-cli` / `whisper-cpp` / `main`. No audio leaves the machine. No model is bundled in this repo.
+### Windows (PowerShell)
+
+Install Python from [python.org](https://www.python.org/downloads/windows/) and check **Add python.exe to PATH**. Open PowerShell in the repo folder:
+
+```powershell
+py -m pip install vosk
+```
+
+Download the small English Vosk model (`vosk-model-small-en-us-0.15`) from [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models), unzip it, and leave the folder at:
+
+```text
+tools\models\vosk-model-small-en-us-0.15
+```
+
+Reopen Settings. The status line should read Python found and Model found. If `py` is not on PATH, paste the full path to `python.exe` into **Python interpreter**. Whisper.cpp is the other backend: put `whisper-cli.exe` or `main.exe` on PATH or in `tools\bin`, and the model at `tools\models\ggml-base.en.bin` (or set `WHISPER_MODEL`).
+
+The helper tries Vosk first, then whisper.cpp. No audio leaves the machine. No model is bundled in this repo.
 
 See **[PLAYTEST.md](PLAYTEST.md)** for the click-path, voice drop-in, and the second window. Art file names are in **[ART_ASSETS.md](ART_ASSETS.md)**.
 

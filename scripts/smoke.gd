@@ -22,6 +22,7 @@ func _run() -> void:
 	errors += await _test_perfect_call("res://data/calls/outage_harper.json", "Harper Quinn", true)
 	errors += await _test_perfect_call("res://data/calls/email_nora.json", "Nora Patel", false)
 	errors += await _test_break()
+	errors += _test_stt()
 	errors += _test_economy()
 	GameState.bank = snap_bank
 	GameState.days_completed = snap_days
@@ -362,6 +363,75 @@ func _test_perfect_call(path: String, caller: String, escalate: bool) -> int:
 	desk.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	return 0
+
+
+func _test_stt() -> int:
+	var win: Array = SpeechToText.interpreter_attempts("Windows", "")
+	if win.size() != 3:
+		push_error("Windows should try three interpreters")
+		return 1
+	if str((win[0] as Dictionary).get("program", "")) != "py":
+		push_error("Windows should try py -3 first")
+		return 1
+	var lead := SpeechToText._as_packed((win[0] as Dictionary).get("lead", PackedStringArray()))
+	if lead.size() != 1 or str(lead[0]) != "-3":
+		push_error("py launcher should pass -3")
+		return 1
+	if str((win[1] as Dictionary).get("program", "")) != "python":
+		push_error("Windows second try should be python")
+		return 1
+	if str((win[2] as Dictionary).get("program", "")) != "python3":
+		push_error("Windows third try should be python3")
+		return 1
+	var lin: Array = SpeechToText.interpreter_attempts("Linux", "")
+	if lin.size() != 2 or str((lin[0] as Dictionary).get("program", "")) != "python3":
+		push_error("Linux should try python3 first")
+		return 1
+	if str((lin[1] as Dictionary).get("program", "")) != "python":
+		push_error("Linux should fall back to python")
+		return 1
+	var mac: Array = SpeechToText.interpreter_attempts("macOS", "  /usr/bin/python3  ")
+	if str((mac[0] as Dictionary).get("program", "")) != "/usr/bin/python3":
+		push_error("interpreter override should win and be trimmed")
+		return 1
+	if mac.size() != 3:
+		push_error("override should still keep the OS fallbacks")
+		return 1
+	var spec: Dictionary = SpeechToText.launch_spec("Windows", "py", PackedStringArray([
+		"-3", "C:/Game/stt_helper.py", "C:/Users/A B/stt_last.wav",
+	]))
+	if str(spec.get("program", "")) != "cmd.exe":
+		push_error("Windows PATH names should launch through cmd.exe")
+		return 1
+	var spec_args := SpeechToText._as_packed(spec.get("args", PackedStringArray()))
+	if spec_args.size() != 4 or str(spec_args[2]) != "/c":
+		push_error("cmd launch should be /d /s /c")
+		return 1
+	var command := str(spec_args[3])
+	if command.find("py -3") != 0 or command.find("\"C:/Users/A B/stt_last.wav\"") < 0:
+		push_error("Windows command did not quote the user path: %s" % command)
+		return 1
+	var direct: Dictionary = SpeechToText.launch_spec("Linux", "python3", PackedStringArray(["helper.py"]))
+	if str(direct.get("program", "")) != "python3":
+		push_error("Linux should launch python3 directly")
+		return 1
+	var exe: Dictionary = SpeechToText.launch_spec("Windows", "C:/Python/python.exe", PackedStringArray(["helper.py"]))
+	if str(exe.get("program", "")) != "C:/Python/python.exe":
+		push_error("a full python.exe path should not go through cmd")
+		return 1
+	var clip := ProjectSettings.globalize_path(SpeechToText.CLIP_PATH)
+	if clip.find("stt_last.wav") < 0 or clip.begins_with("/tmp"):
+		push_error("speech clip must stay under user://, got %s" % clip)
+		return 1
+	var status: Dictionary = SpeechToText.describe(true)
+	if not bool(status.get("python", false)):
+		push_error("this machine should find a Python interpreter")
+		return 1
+	var line := str(status.get("line", ""))
+	if line.find("Python found") < 0 or line.find("Model") < 0:
+		push_error("voice status line missing: %s" % line)
+		return 1
 	return 0
 
 

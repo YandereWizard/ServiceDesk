@@ -18,6 +18,8 @@ var voice_volume: float = 1.0
 var input_device: String = ""
 var ptt_keycode: int = KEY_V
 var ptt_space: bool = true
+## Empty means search: Windows py -3, python, python3; elsewhere python3 then python.
+var python_path: String = ""
 ## When false, the shift file's caller_id_percent is the source of truth (0 today).
 var caller_id_override: bool = false
 var caller_id_percent: float = 0.0
@@ -43,6 +45,7 @@ func load_from_disk() -> void:
 	input_device = str(cfg.get_value(AUDIO, "input_device", ""))
 	ptt_keycode = int(cfg.get_value(INPUT, "ptt_keycode", KEY_V))
 	ptt_space = bool(cfg.get_value(INPUT, "ptt_space", true))
+	python_path = str(cfg.get_value(INPUT, "python_path", ""))
 	caller_id_override = bool(cfg.get_value(GAME, "caller_id_override", false))
 	caller_id_percent = float(cfg.get_value(GAME, "caller_id_percent", 0.0))
 	_clamp_screen_index()
@@ -64,6 +67,7 @@ func save_to_disk() -> void:
 	cfg.set_value(AUDIO, "input_device", input_device)
 	cfg.set_value(INPUT, "ptt_keycode", ptt_keycode)
 	cfg.set_value(INPUT, "ptt_space", ptt_space)
+	cfg.set_value(INPUT, "python_path", python_path)
 	cfg.set_value(GAME, "caller_id_override", caller_id_override)
 	cfg.set_value(GAME, "caller_id_percent", caller_id_percent)
 	cfg.save(PATH)
@@ -127,6 +131,17 @@ func set_ptt_keycode(code: int, persist: bool = true) -> void:
 	if code <= 0:
 		return
 	ptt_keycode = code
+	if persist:
+		save_to_disk()
+	else:
+		settings_changed.emit()
+
+
+func set_python_path(path: String, persist: bool = true) -> void:
+	var cleaned := path.strip_edges()
+	if python_path == cleaned:
+		return
+	python_path = cleaned
 	if persist:
 		save_to_disk()
 	else:

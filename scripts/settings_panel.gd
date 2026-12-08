@@ -23,8 +23,15 @@ var _voice: HSlider
 var _mic_option: OptionButton
 var _mic_hint: Label
 var _meter: ProgressBar
+const _Speech = preload("res://scripts/speech_to_text.gd")
+
 var _ptt_btn: Button
 var _ptt_space: CheckButton
+var _python_edit: LineEdit
+var _voice_status: Label
+var _test_voice_btn: Button
+var _voice_effect: AudioEffectRecord
+var _voice_testing: bool = false
 var _caller_id: HSlider
 var _caller_id_label: Label
 var _mic: AudioStreamPlayer
@@ -91,6 +98,7 @@ func open() -> void:
 	_refresh_from_settings()
 	visible = true
 	_start_meter()
+	call_deferred("_refresh_voice_status")
 	if _toggle:
 		_toggle.grab_focus()
 
@@ -212,11 +220,33 @@ func _build() -> void:
 	_ptt_space.toggled.connect(_on_ptt_space)
 	v.add_child(_ptt_space)
 	var ptt_note := Label.new()
-	ptt_note.text = "Hold the key to record. It fills the greeting, the name, or the question. Typing always works. Speech needs a local model — see the README."
+	ptt_note.text = "Hold the key to record. It fills the greeting, the name, or the question. Typing always works if speech is missing."
 	ptt_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ptt_note.add_theme_font_size_override("font_size", 11)
 	ptt_note.add_theme_color_override("font_color", MUTED)
 	v.add_child(ptt_note)
+	var py_lbl := Label.new()
+	py_lbl.text = "Python interpreter (optional)"
+	py_lbl.add_theme_font_size_override("font_size", 12)
+	py_lbl.add_theme_color_override("font_color", TEXT)
+	v.add_child(py_lbl)
+	_python_edit = LineEdit.new()
+	_python_edit.placeholder_text = "Auto — Windows: py -3, then python, then python3"
+	_python_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_python_edit.text_submitted.connect(_on_python_submitted)
+	_python_edit.focus_exited.connect(_commit_python_path)
+	v.add_child(_python_edit)
+	_voice_status = Label.new()
+	_voice_status.text = "Checking Python and the speech model…"
+	_voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_voice_status.add_theme_font_size_override("font_size", 12)
+	_voice_status.add_theme_color_override("font_color", TEXT)
+	v.add_child(_voice_status)
+	_test_voice_btn = Button.new()
+	_test_voice_btn.text = "Test voice"
+	_style_ghost(_test_voice_btn)
+	_test_voice_btn.pressed.connect(_on_test_voice)
+	v.add_child(_test_voice_btn)
 
 	_add_section(v, "CALLER ID")
 	_caller_id_label = Label.new()
@@ -313,6 +343,8 @@ func _refresh_from_settings() -> void:
 	_set_slider(_voice, UserSettings.voice_volume)
 	if _ptt_space:
 		_ptt_space.set_pressed_no_signal(UserSettings.ptt_space)
+	if _python_edit:
+		_python_edit.text = UserSettings.python_path
 	if _caller_id:
 		var shown := UserSettings.caller_id_percent if UserSettings.caller_id_override else 0.0
 		_caller_id.set_value_no_signal(shown)
@@ -433,6 +465,75 @@ func _on_mic_selected(index: int) -> void:
 func _on_capture_ptt() -> void:
 	_capturing_ptt = true
 	_ptt_btn.text = "Press a key… (Esc cancels)"
+
+
+func _on_python_submitted(_text: String) -> void:
+	_commit_python_path()
+
+
+func _commit_python_path() -> void:
+	if _refreshing or _python_edit == null:
+		return
+	UserSettings.set_python_path(_python_edit.text)
+	_refresh_voice_status()
+
+
+func _refresh_voice_status() -> void:
+	if _voice_status == null:
+		return
+	var status: Dictionary = _Speech.describe(true)
+	_voice_status.text = str(status.get("line", "Python not found. Model not found. Typing still works."))
+
+
+func _on_test_voice() -> void:
+	if _voice_testing:
+		return
+	_voice_testing = true
+	if _test_voice_btn:
+		_test_voice_btn.disabled = true
+	if _voice_status:
+		_voice_status.text = "Listening for 2 seconds. Speak now. Typing still works if this misses."
+	_ensure_voice_effect()
+	if _voice_effect:
+		_voice_effect.set_recording_active(true)
+	await get_tree().create_timer(2.0).timeout
+	if not is_instance_valid(self):
+		return
+	var buffer: AudioStreamWAV = null
+	if _voice_effect:
+		_voice_effect.set_recording_active(false)
+		buffer = _voice_effect.get_recording()
+	var status: Dictionary = _Speech.describe(true)
+	var line := str(status.get("line", ""))
+	if buffer == null or buffer.get_data().size() == 0:
+		line += " No audio captured."
+	else:
+		var heard: Dictionary = _Speech.transcribe(buffer)
+		var text := str(heard.get("text", "")).strip_edges()
+		if text == "":
+			line += " " + str(heard.get("detail", "No words recognized."))
+		else:
+			line += " Heard: %s" % text
+	if _voice_status:
+		_voice_status.text = line
+	_voice_testing = false
+	if _test_voice_btn:
+		_test_voice_btn.disabled = false
+
+
+func _ensure_voice_effect() -> void:
+	UserSettings.ensure_buses()
+	var idx := AudioServer.get_bus_index("Record")
+	if idx < 0:
+		return
+	var effect_count := AudioServer.get_bus_effect_count(idx)
+	for i in effect_count:
+		var fx: AudioEffect = AudioServer.get_bus_effect(idx, i)
+		if fx is AudioEffectRecord:
+			_voice_effect = fx as AudioEffectRecord
+			return
+	_voice_effect = AudioEffectRecord.new()
+	AudioServer.add_bus_effect(idx, _voice_effect)
 
 
 func _on_ptt_space(pressed: bool) -> void:

@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """Offline speech-to-text helper for Service Desk push-to-talk.
 
-The game writes a WAV and runs:
+The game writes a WAV under the Godot user directory and runs this file
+with whichever Python it found (Windows: py -3, then python, then python3;
+Linux and macOS: python3, then python). A path set in Settings wins.
 
-    python3 tools/stt_helper.py /path/to/clip.wav
+    python3 tools/stt_helper.py CLIP.wav
+    python3 tools/stt_helper.py --status
 
-Stdout is the transcript and nothing else. Exit 0 means the text is usable.
-Exit 3 and the single line STT_UNAVAILABLE means the recording pipeline worked
-and no local model is installed. The game keeps the typed fallback.
+Stdout of a transcription is the transcript and nothing else. Exit 0 means
+the text is usable. Exit 3 and the single line STT_UNAVAILABLE means the
+recording pipeline worked and no local model is installed. The game keeps
+the typed fallback. --status always exits 0 and prints vosk_* / whisper_* lines.
 
 Search order (no network, no paid API):
 
 1. Vosk, if `vosk` imports and a model directory exists.
    Look at $VOSK_MODEL, then tools/models/vosk-model-small-en-us-0.15,
-   then tools/models/vosk.
-2. whisper.cpp on PATH (`whisper-cli`, then `main`) with $WHISPER_MODEL
-   or tools/models/ggml-base.en.bin.
+   then tools/models/vosk. Paths are joined with pathlib, so Windows
+   backslashes work.
+2. whisper.cpp. Binaries are checked in tools/bin, then on PATH:
+   whisper-cli, whisper-cli.exe, whisper-cpp, whisper-cpp.exe, main, main.exe.
+   The model is $WHISPER_MODEL or tools/models/ggml-base.en.bin.
 
 Setup (optional — typing always works without this):
 
@@ -24,9 +30,15 @@ Setup (optional — typing always works without this):
     # Unpack so this path exists:
     #   tools/models/vosk-model-small-en-us-0.15
 
+Windows (PowerShell), from the repo folder:
+
+    py -m pip install vosk
+    # Unzip the model to tools\\models\\vosk-model-small-en-us-0.15
+
 whisper.cpp instead:
 
-    # Build whisper.cpp so `whisper-cli` is on PATH, then:
+    # Build whisper.cpp and put whisper-cli (or whisper-cli.exe) on PATH
+    # or in tools/bin, then:
     export WHISPER_MODEL=/path/to/ggml-base.en.bin
 """
 
@@ -58,9 +70,9 @@ def vosk_model() -> Path | None:
     candidates.append(ROOT / "tools" / "models" / "vosk-model-small-en-us-0.15")
     candidates.append(ROOT / "tools" / "models" / "vosk")
     for path in candidates:
-        if path.is_dir() and (path / "conf").exists() or (path.is_dir() and (path / "am").exists()):
-            return path
-        if path.is_dir() and any(path.iterdir()):
+        if not path.is_dir():
+            continue
+        if (path / "conf").exists() or (path / "am").exists() or any(path.iterdir()):
             return path
     return None
 
@@ -93,7 +105,20 @@ def try_vosk(wav_path: Path) -> str | None:
 
 
 def whisper_bin() -> str | None:
-    for name in ("whisper-cli", "whisper-cpp", "main"):
+    names = (
+        "whisper-cli",
+        "whisper-cli.exe",
+        "whisper-cpp",
+        "whisper-cpp.exe",
+        "main",
+        "main.exe",
+    )
+    bin_dir = ROOT / "tools" / "bin"
+    for name in names:
+        candidate = bin_dir / name
+        if candidate.is_file():
+            return str(candidate)
+    for name in names:
         found = shutil.which(name)
         if found:
             return found
@@ -128,7 +153,23 @@ def try_whisper(wav_path: Path) -> str | None:
     return lines[-1] if lines else ""
 
 
+def report_status() -> int:
+    try:
+        import vosk  # type: ignore  # noqa: F401
+
+        vosk_import = "yes"
+    except Exception:
+        vosk_import = "no"
+    print(f"vosk_import={vosk_import}")
+    print(f"vosk_model={'found' if vosk_model() else 'missing'}")
+    print(f"whisper_bin={'found' if whisper_bin() else 'missing'}")
+    print(f"whisper_model={'found' if whisper_model() else 'missing'}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[1] == "--status":
+        return report_status()
     if len(argv) != 2:
         return fail("usage: stt_helper.py CLIP.wav")
     wav_path = Path(argv[1])
