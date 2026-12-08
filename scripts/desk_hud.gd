@@ -20,6 +20,7 @@ const _ArtLibrary = preload("res://scripts/art_library.gd")
 const _HoldMinigame = preload("res://scripts/hold_minigame.gd")
 const _CallSession = preload("res://scripts/call_session.gd")
 const _DeskAudio = preload("res://scripts/desk_audio.gd")
+const _DeskView = preload("res://scripts/desk_view.gd")
 
 const BG := Color("121820")
 const PANEL := Color("1e2834")
@@ -123,7 +124,7 @@ var _dialogue: RichTextLabel
 var _voice_status: Label
 var _greet_row: HBoxContainer
 var _greet_edit: LineEdit
-var _name_row: HBoxContainer
+var _name_row: Control
 var _name_edit: LineEdit
 var _ptt_btn: Button
 var _choices: VBoxContainer
@@ -154,6 +155,22 @@ var _softphone_label: Label
 
 var _settings: CanvasLayer
 var _settings_btn: Button
+var _view
+var _editing: bool = false
+var _diagnose_id: String = ""
+var _shown_sec: int = -1
+var _shown_patience: int = -1
+var _caller_name_label: Label
+var _dept_label: Label
+var _issue_label: Label
+var _inc_number: Label
+var _inc_caller: Label
+var _inc_category: Label
+var _inc_state: Label
+var _inc_priority: Label
+var _inc_group: Label
+var _inc_short: Label
+var _duration_meter: Control
 
 
 func _ready() -> void:
@@ -186,10 +203,7 @@ func _ready() -> void:
 	_on_score_changed(GameState.score)
 	_on_clock(GameState.clock_text())
 	_refresh_economy()
-	if _agent_label:
-		_agent_label.text = "%s · Floor 2 · Service Desk" % GameState.day_label
-	if _day_chip:
-		_day_chip.text = GameState.day_label.to_upper()
+	_on_settings_changed()
 
 
 func _exit_tree() -> void:
@@ -215,6 +229,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if _settings and _settings.visible:
 			return
+		if _view and _view._goals_open:
+			_view.toggle_goals()
+			get_viewport().set_input_as_handled()
+			return
+		if _editing and _view:
+			_view.cancel_edit()
+			get_viewport().set_input_as_handled()
+			return
 		_open_settings()
 		get_viewport().set_input_as_handled()
 
@@ -225,18 +247,22 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key := event as InputEventKey
-	if key.echo or not UserSettings.is_ptt_event(key):
+	if key.echo:
 		return
-	var focus := get_viewport().gui_get_focus_owner()
-	var is_space := key.keycode == KEY_SPACE or key.physical_keycode == KEY_SPACE
-	if focus is LineEdit and is_space:
+	if UserSettings.is_ptt_event(key):
+		var focus := get_viewport().gui_get_focus_owner()
+		var is_space := key.keycode == KEY_SPACE or key.physical_keycode == KEY_SPACE
+		if focus is LineEdit and is_space:
+			return
+		get_viewport().set_input_as_handled()
+		if key.pressed:
+			_note_player_action()
+			_av.start_push_to_talk()
+		else:
+			_av.stop_push_to_talk()
 		return
-	get_viewport().set_input_as_handled()
 	if key.pressed:
-		_note_player_action()
-		_av.start_push_to_talk()
-	else:
-		_av.stop_push_to_talk()
+		_shortcut(key)
 
 
 func _process(delta: float) -> void:
@@ -256,8 +282,14 @@ func _process(delta: float) -> void:
 		# scripted perfect run is graded on answers, not on frame stalls.
 		var tick := 0.02 if fast_timers else delta
 		_elapsed += tick
-		if _clock_label:
-			_clock_label.text = _format_clock(_elapsed)
+		var sec := int(_elapsed)
+		if sec != _shown_sec:
+			_shown_sec = sec
+			if _clock_label:
+				_clock_label.text = _format_clock(_elapsed)
+			if _view:
+				var target := int(_call.get("target_seconds", 90))
+				_view.set_call_clock(sec, target)
 		if not fast_timers:
 			var passive := float(_call.get("stress_passive", 0.0))
 			if passive > 0.0:
@@ -278,8 +310,6 @@ func _process(delta: float) -> void:
 		return
 	if _patience_live():
 		_tick_patience(delta)
-	if _on_hold:
-		_refresh_hold_ui()
 
 
 func set_queue_info(index: int, total: int, is_last: bool) -> void:
@@ -287,9 +317,11 @@ func set_queue_info(index: int, total: int, is_last: bool) -> void:
 	_call_total = total
 	_is_last_call = is_last
 	if _queue_label:
-		_queue_label.text = "%s · Call %d/%d" % [GameState.day_label, index, total]
+		_queue_label.text = "%s  ·  CALL %d OF %d" % [GameState.day_label.to_upper(), index, total]
 	if _day_chip:
 		_day_chip.text = GameState.day_label.to_upper()
+	if _view:
+		_view.refresh_side()
 
 
 func start_call(path: String) -> void:
@@ -339,6 +371,9 @@ func _reset_call_state() -> void:
 	_info_need = 3
 	_info_skipped = false
 	_causes_unlocked = false
+	_diagnose_id = ""
+	_shown_sec = -1
+	_shown_patience = -1
 	_break_left = 0.0
 	_break_sent = false
 	_cached_grade = {}
@@ -356,6 +391,9 @@ func _reset_call_state() -> void:
 		_clock_label.text = "0:00"
 	if _voice_status:
 		_voice_status.text = ""
+	if _view:
+		_view.clear_feed()
+		_view.set_call_clock(0, int(_call.get("target_seconds", 90)))
 	_set_incoming_ringing(true)
 	_show_phase_widgets()
 
@@ -365,10 +403,8 @@ func _populate_ticket() -> void:
 	_init_patience()
 	_refresh_identity()
 	var voice_kind := str(_call.get("voice", "LIVE"))
-	_ticket_voice_badge.text = "VO: %s" % voice_kind
-	_ticket_voice_badge.add_theme_color_override("font_color", ACCENT if voice_kind == "AI" else MUTED)
-	if _softphone_label:
-		_softphone_label.text = "Softphone · inbound"
+	if _ticket_voice_badge:
+		_ticket_voice_badge.text = "Voice: %s" % voice_kind
 
 
 func _apply_portrait() -> void:
@@ -465,21 +501,16 @@ func _enter_ring() -> void:
 
 
 func _set_incoming_ringing(ringing: bool) -> void:
-	if _incoming_title == null:
-		return
-	_incoming_title.text = "INCOMING CALL" if ringing else "ON CALL"
-	_incoming_sub.text = _public_caller()
-	_accept_btn.visible = ringing
-	_decline_btn.visible = ringing
-	_ring_dot.visible = ringing
-	if ringing:
+	if _accept_btn:
+		_accept_btn.visible = ringing and not _failed
 		_accept_btn.text = "Accept"
+	if _decline_btn:
+		_decline_btn.visible = ringing and not _failed
 		_decline_btn.text = "Decline"
+	if _ring_dot:
+		_ring_dot.visible = ringing and not _failed
+	if ringing and _accept_btn and not _failed:
 		_accept_btn.grab_focus()
-	elif _identity_open:
-		_incoming_sub.text = "%s · live" % str(_call.get("caller_name", "Caller"))
-	else:
-		_incoming_sub.text = "Live · unconfirmed"
 
 
 func _on_accept_pressed() -> void:
@@ -701,6 +732,7 @@ func _on_diagnose_choice(choice: Dictionary) -> void:
 	_busy = true
 	_note_player_action()
 	_diagnose_correct = bool(choice.get("correct", false))
+	_diagnose_id = str(choice.get("id", ""))
 	var stress_hit := float(choice.get("stress", 0.0))
 	if stress_hit > 0.0:
 		GameState.add_stress(stress_hit)
@@ -772,6 +804,7 @@ func _on_resolve_step(index: int, step_id: String, btn: Button) -> void:
 	_completed_steps.append(step_id)
 	_expected_step += 1
 	btn.text = "☑  %s" % str(btn.get_meta("step_label", "Done"))
+	btn.set_meta("raw", btn.text)
 	btn.disabled = true
 	var steps: Array = res.get("steps", [])
 	if _completed_steps.size() >= steps.size():
@@ -974,7 +1007,6 @@ func _show_grade_card(grade: Dictionary) -> void:
 	var title := Label.new()
 	title.text = "%s — %s" % [str(grade.get("ticket_id", "")), str(grade.get("title", ""))]
 	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_color_override("font_color", TEXT)
 	head_text.add_child(title)
 	var letter := Label.new()
 	var letter_name := str(grade.get("letter", "?"))
@@ -987,7 +1019,7 @@ func _show_grade_card(grade: Dictionary) -> void:
 			GameState.money(int(grade.get("bonus", 0))),
 		]
 	letter.add_theme_font_size_override("font_size", 22)
-	letter.add_theme_color_override("font_color", AMBER)
+	letter.theme_type_variation = "WarnLabel"
 	head_text.add_child(letter)
 	head.add_child(head_text)
 	body.add_child(head)
@@ -997,13 +1029,12 @@ func _show_grade_card(grade: Dictionary) -> void:
 		line.text = str(reason)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.add_theme_font_size_override("font_size", 13)
-		line.add_theme_color_override("font_color", TEXT)
 		body.add_child(line)
 	var roast := Label.new()
 	roast.text = str(grade.get("roast", ""))
 	roast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roast.add_theme_font_size_override("font_size", 13)
-	roast.add_theme_color_override("font_color", MUTED)
+	roast.theme_type_variation = "MutedLabel"
 	body.add_child(roast)
 
 
@@ -1119,6 +1150,14 @@ func _on_hold_surface_lost() -> void:
 
 func _on_settings_changed() -> void:
 	_refresh_monitor_button()
+	if _view:
+		_view.apply_theme()
+		if not _editing:
+			_view.apply_saved_layout()
+	if _settings and _settings.has_method("_skin"):
+		_settings._skin()
+	if _ptt_btn and (_av == null or not _av.is_recording()):
+		_ptt_btn.text = "Mic on · push-to-talk  %s" % _ptt_key_name()
 	if _on_hold:
 		call_deferred("_place_minigame")
 
@@ -1292,20 +1331,15 @@ func _refresh_patience_ui() -> void:
 	var ratio := 0.0
 	if _patience_max > 0.0:
 		ratio = clampf(_patience / _patience_max, 0.0, 1.0)
-	if _patience_bar:
-		_patience_bar.value = ratio * 100.0
-		var fill: StyleBoxFlat = _patience_bar.get_theme_stylebox("fill") as StyleBoxFlat
-		if fill:
-			if ratio <= 0.2:
-				fill.bg_color = DANGER
-			elif ratio <= 0.45:
-				fill.bg_color = AMBER
-			else:
-				fill.bg_color = ACCENT
-	if _patience_label:
-		_patience_label.text = "Patience %d" % int(round(ratio * 100.0))
-	if _on_hold:
-		_refresh_hold_ui()
+	var pct := int(round(ratio * 100.0))
+	if _view:
+		_view.set_patience(ratio, pct)
+	elif _patience_label:
+		_patience_label.text = "%d%%" % pct
+	if pct != _shown_patience:
+		_shown_patience = pct
+		if _on_hold:
+			_refresh_hold_ui()
 
 
 func _refresh_identity() -> void:
@@ -1337,6 +1371,8 @@ func _refresh_identity() -> void:
 		if _issue_icon.get_parent():
 			_issue_icon.get_parent().visible = false
 	_refresh_knowledge()
+	if _view:
+		_view.sync_identity()
 	_sync_second_display()
 
 
@@ -1355,6 +1391,8 @@ func _refresh_knowledge() -> void:
 	if _causes_unlocked:
 		body += "\n" + _CallData.sop_bbcode(_call)
 	_sop_view.text = body
+	if _view:
+		_view.sync_knowledge()
 
 
 func _public_ticket_id() -> String:
@@ -1447,7 +1485,8 @@ func _rebuild_intake_choices() -> void:
 	done.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	done.size_flags_horizontal = SIZE_EXPAND_FILL
 	done.custom_minimum_size = Vector2(0, 36)
-	_style_ghost_button(done)
+	done.theme_type_variation = "PrimaryButton" if _causes_unlocked else "GhostButton"
+	done.focus_mode = Control.FOCUS_NONE
 	if _causes_unlocked:
 		done.text = "Causes unlocked — diagnose"
 	else:
@@ -1635,7 +1674,9 @@ func _show_phase_widgets() -> void:
 	if _checklist:
 		_checklist.visible = live and _phase == Phase.RESOLVE and not _busy
 	if _escalate_btn:
-		_escalate_btn.visible = live and _phase == Phase.RESOLVE and not _busy
+		var on_call := not _call.is_empty() and _phase != Phase.RING and _phase != Phase.GRADE and _phase != Phase.BREAK and _phase != Phase.DONE and not _failed
+		_escalate_btn.visible = on_call
+		_escalate_btn.disabled = not (live and _phase == Phase.RESOLVE and not _busy)
 	if _grade_panel:
 		_grade_panel.visible = _phase == Phase.GRADE and not _failed
 	if _next_btn:
@@ -1648,8 +1689,15 @@ func _show_phase_widgets() -> void:
 		_hold_btn.visible = live and not _busy and _phase_can_hold()
 	if _hold_panel:
 		_hold_panel.visible = _on_hold and not _failed
-	if _ptt_btn and _mic_toggle and _name_row:
-		_ptt_btn.visible = _name_row.visible and _mic_toggle.button_pressed
+	if _accept_btn:
+		_accept_btn.visible = _phase == Phase.RING and not _failed and not _call.is_empty()
+	if _decline_btn:
+		_decline_btn.visible = _phase == Phase.RING and not _failed and not _call.is_empty()
+	if _ptt_btn:
+		_ptt_btn.visible = not _call.is_empty() and not _failed and _phase != Phase.RING and _phase != Phase.GRADE and _phase != Phase.BREAK and _phase != Phase.DONE
+	_apply_choice_numbers()
+	if _view:
+		_view.sync_phase()
 
 
 func _alive() -> bool:
@@ -1698,8 +1746,10 @@ func _on_voice_finished(_line_id: String) -> void:
 
 
 func _on_camera_status(active: bool, message: String) -> void:
-	_cam_status.text = message
+	if _cam_status:
+		_cam_status.text = message
 	if _cam_preview:
+		_cam_preview.visible = active
 		_cam_preview.modulate = Color.WHITE if active else Color(0.5, 0.55, 0.6, 1)
 		if _cam_preview.has_meta("placeholder"):
 			var ph: Label = _cam_preview.get_meta("placeholder")
@@ -1708,7 +1758,8 @@ func _on_camera_status(active: bool, message: String) -> void:
 
 
 func _on_mic_status(_active: bool, message: String) -> void:
-	_mic_status.text = message
+	if _mic_status:
+		_mic_status.text = message
 
 
 func _on_mic_transcript(text: String) -> void:
@@ -1728,7 +1779,7 @@ func _on_mic_transcript(text: String) -> void:
 
 func _on_recording_changed(is_recording: bool) -> void:
 	if _ptt_btn:
-		_ptt_btn.text = "Recording…" if is_recording else "Push-to-Talk"
+		_ptt_btn.text = "Recording…" if is_recording else "Mic on · push-to-talk  %s" % _ptt_key_name()
 
 
 func _on_cam_toggled(pressed: bool) -> void:
@@ -1754,760 +1805,177 @@ func _open_settings() -> void:
 
 
 func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	bg.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(bg)
-	var backdrop: TextureRect = _ArtLibrary.make_backdrop("bg_office_desk.png")
-	if backdrop != null:
-		add_child(backdrop)
-	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	root.offset_left = 14
-	root.offset_top = 8
-	root.offset_right = -14
-	root.offset_bottom = -10
-	root.add_theme_constant_override("separation", 8)
-	add_child(root)
-	root.add_child(_build_top_bar())
-	root.add_child(_build_workspace())
-
-
-func _build_top_bar() -> Control:
-	var wrap := VBoxContainer.new()
-	wrap.add_theme_constant_override("separation", 4)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.custom_minimum_size = Vector2(0, 36)
-	var brand_box := VBoxContainer.new()
-	brand_box.add_theme_constant_override("separation", 0)
-	var brand := Label.new()
-	brand.text = "NORTHWAVE DESK"
-	brand.add_theme_font_size_override("font_size", 16)
-	brand.add_theme_color_override("font_color", ACCENT)
-	brand_box.add_child(brand)
-	_agent_label = Label.new()
-	_agent_label.text = "Floor 2 · Service Desk"
-	_agent_label.add_theme_font_size_override("font_size", 11)
-	_agent_label.add_theme_color_override("font_color", MUTED)
-	brand_box.add_child(_agent_label)
-	row.add_child(brand_box)
-	var mid := HBoxContainer.new()
-	mid.size_flags_horizontal = SIZE_EXPAND_FILL
-	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_theme_constant_override("separation", 14)
-	_day_chip = Label.new()
-	_day_chip.text = "MONDAY"
-	_day_chip.add_theme_font_size_override("font_size", 14)
-	_day_chip.add_theme_color_override("font_color", ACCENT)
-	mid.add_child(_day_chip)
-	_queue_label = Label.new()
-	_queue_label.text = "Call 1/8"
-	_queue_label.add_theme_font_size_override("font_size", 14)
-	_queue_label.add_theme_color_override("font_color", TEXT)
-	mid.add_child(_queue_label)
-	_floor_label = Label.new()
-	_floor_label.text = "9:00 AM"
-	_floor_label.add_theme_font_size_override("font_size", 14)
-	_floor_label.add_theme_color_override("font_color", TEXT)
-	mid.add_child(_floor_label)
-	_try_icon(mid, "icons/icon_money.png", 18)
-	_economy_label = Label.new()
-	_economy_label.text = "Bonus $0 · Bank $0"
-	_economy_label.add_theme_font_size_override("font_size", 13)
-	_economy_label.add_theme_color_override("font_color", AMBER)
-	mid.add_child(_economy_label)
-	row.add_child(mid)
-	_monitor_btn = Button.new()
-	_monitor_btn.text = "One window"
-	_monitor_btn.tooltip_text = "Switch the games between this window and a second display. Tab still slides the page."
-	_monitor_btn.custom_minimum_size = Vector2(108, 34)
-	_style_ghost_button(_monitor_btn)
-	_monitor_btn.pressed.connect(_toggle_monitor_mode)
-	row.add_child(_monitor_btn)
+	_view = _DeskView.new()
+	_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_view)
+	_view.setup(self)
 	_refresh_monitor_button()
-	_settings_btn = Button.new()
-	_settings_btn.text = "Settings"
-	_settings_btn.custom_minimum_size = Vector2(84, 34)
-	_style_ghost_button(_settings_btn)
-	_settings_btn.pressed.connect(_open_settings)
-	row.add_child(_settings_btn)
-	row.add_child(_build_incoming_control())
-	wrap.add_child(row)
-	wrap.add_child(_build_stress_row())
-	return wrap
 
 
-func _build_stress_row() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_phase_label = Label.new()
-	_phase_label.text = "IDLE"
-	_phase_label.custom_minimum_size = Vector2(110, 0)
-	_phase_label.add_theme_font_size_override("font_size", 13)
-	_phase_label.add_theme_color_override("font_color", MUTED)
-	row.add_child(_phase_label)
-	_clock_label = Label.new()
-	_clock_label.text = "0:00"
-	_clock_label.add_theme_font_size_override("font_size", 16)
-	_clock_label.add_theme_color_override("font_color", TEXT)
-	row.add_child(_clock_label)
-	_score_label = Label.new()
-	_score_label.text = "QA 0"
-	_score_label.add_theme_font_size_override("font_size", 14)
-	_score_label.add_theme_color_override("font_color", TEXT)
-	row.add_child(_score_label)
-	_try_icon(row, "icons/icon_stress.png", 16)
-	_stress_label = Label.new()
-	_stress_label.text = "Stress 16"
-	_stress_label.add_theme_font_size_override("font_size", 12)
-	_stress_label.add_theme_color_override("font_color", MUTED)
-	row.add_child(_stress_label)
-	var gauge := Control.new()
-	gauge.size_flags_horizontal = SIZE_EXPAND_FILL
-	gauge.custom_minimum_size = Vector2(240, 36)
-	_stress_bar = ProgressBar.new()
-	_stress_bar.min_value = 0
-	_stress_bar.max_value = 100
-	_stress_bar.value = 16
-	_stress_bar.show_percentage = false
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = ACCENT
-	fill.set_corner_radius_all(1)
-	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color("121820")
-	bg_sb.set_corner_radius_all(1)
-	_stress_bar.add_theme_stylebox_override("fill", fill)
-	_stress_bar.add_theme_stylebox_override("background", bg_sb)
-	var frame_tex: Texture2D = _ArtLibrary.load_texture("stress_meter_frame.png")
-	if frame_tex != null:
-		# Hollow measured from the frame: ~2% sides, 22% top, fill ends above the tick rail.
-		_stress_bar.anchor_left = 0.02
-		_stress_bar.anchor_right = 0.98
-		_stress_bar.anchor_top = 0.22
-		_stress_bar.anchor_bottom = 0.70
-		_stress_bar.offset_left = 0
-		_stress_bar.offset_top = 0
-		_stress_bar.offset_right = 0
-		_stress_bar.offset_bottom = 0
-		gauge.add_child(_stress_bar)
-		var frame := TextureRect.new()
-		frame.texture = frame_tex
-		frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		frame.stretch_mode = TextureRect.STRETCH_SCALE
-		frame.mouse_filter = MOUSE_FILTER_IGNORE
-		gauge.add_child(frame)
-	else:
-		_stress_bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		_stress_bar.offset_top = 10
-		_stress_bar.offset_bottom = -10
-		gauge.add_child(_stress_bar)
-	row.add_child(gauge)
-	return row
+func open_edit_layout() -> void:
+	if _view:
+		_view.begin_edit()
 
 
-func _build_incoming_control() -> Control:
-	_incoming_panel = _panel_container()
-	_incoming_panel.custom_minimum_size = Vector2(230, 52)
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 8)
-	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
-	_incoming_panel.add_child(margin)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	margin.add_child(h)
-	_ring_dot = ColorRect.new()
-	_ring_dot.custom_minimum_size = Vector2(10, 10)
-	_ring_dot.color = RING_GLOW
-	_ring_dot.size_flags_vertical = SIZE_SHRINK_CENTER
-	h.add_child(_ring_dot)
-	_incoming_portrait = TextureRect.new()
-	_incoming_portrait.custom_minimum_size = Vector2(36, 36)
-	_incoming_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_incoming_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_incoming_portrait.size_flags_vertical = SIZE_SHRINK_CENTER
-	_incoming_portrait.visible = false
-	h.add_child(_incoming_portrait)
-	var text_col := VBoxContainer.new()
-	text_col.size_flags_horizontal = SIZE_EXPAND_FILL
-	text_col.add_theme_constant_override("separation", 0)
-	_incoming_title = Label.new()
-	_incoming_title.text = "INCOMING CALL"
-	_incoming_title.add_theme_font_size_override("font_size", 11)
-	_incoming_title.add_theme_color_override("font_color", AMBER)
-	text_col.add_child(_incoming_title)
-	_incoming_sub = Label.new()
-	_incoming_sub.text = "—"
-	_incoming_sub.add_theme_font_size_override("font_size", 12)
-	_incoming_sub.add_theme_color_override("font_color", TEXT)
-	text_col.add_child(_incoming_sub)
-	h.add_child(text_col)
-	var btns := VBoxContainer.new()
-	btns.add_theme_constant_override("separation", 4)
-	_accept_btn = Button.new()
-	_accept_btn.text = "Accept"
-	_accept_btn.custom_minimum_size = Vector2(72, 22)
-	_style_primary_button(_accept_btn)
-	_accept_btn.add_theme_font_size_override("font_size", 12)
-	_accept_btn.pressed.connect(_on_accept_pressed)
-	btns.add_child(_accept_btn)
-	_decline_btn = Button.new()
-	_decline_btn.text = "Decline"
-	_decline_btn.custom_minimum_size = Vector2(72, 22)
-	_style_ghost_button(_decline_btn)
-	_decline_btn.pressed.connect(_on_decline_pressed)
-	btns.add_child(_decline_btn)
-	h.add_child(btns)
-	return _incoming_panel
+func apply_preset(name: String) -> void:
+	if _view:
+		_view.apply_preset(name)
 
 
-func _build_workspace() -> Control:
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 10)
-	split.add_child(_build_ticket_panel())
-	split.add_child(_build_call_panel())
-	split.add_child(_build_av_panel())
-	return split
+func place_widget(widget_id: String, column_id: String, index: int) -> void:
+	if _view:
+		_view.place_widget(widget_id, column_id, index)
 
 
-func _build_ticket_panel() -> Control:
-	var panel := _panel_container()
-	panel.custom_minimum_size = Vector2(300, 0)
-	panel.size_flags_vertical = SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	panel.add_child(margin)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	margin.add_child(v)
-	var header_row := HBoxContainer.new()
-	var header := Label.new()
-	header.text = "ACTIVE TICKET"
-	header.add_theme_font_size_override("font_size", 11)
-	header.add_theme_color_override("font_color", MUTED)
-	header.size_flags_horizontal = SIZE_EXPAND_FILL
-	header_row.add_child(header)
-	_ticket_voice_badge = Label.new()
-	_ticket_voice_badge.text = "VO: —"
-	_ticket_voice_badge.add_theme_font_size_override("font_size", 11)
-	_ticket_voice_badge.add_theme_color_override("font_color", MUTED)
-	header_row.add_child(_ticket_voice_badge)
-	v.add_child(header_row)
-	var who := HBoxContainer.new()
-	who.add_theme_constant_override("separation", 8)
-	var frame := Control.new()
-	frame.custom_minimum_size = Vector2(72, 72)
-	who.add_child(frame)
-	_portrait_fallback = ColorRect.new()
-	_portrait_fallback.color = _ArtLibrary.personality_color("calm")
-	_portrait_fallback.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	frame.add_child(_portrait_fallback)
-	_portrait = TextureRect.new()
-	_portrait.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	frame.add_child(_portrait)
-	_portrait_initials = Label.new()
-	_portrait_initials.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_portrait_initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_portrait_initials.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_portrait_initials.add_theme_font_size_override("font_size", 18)
-	_portrait_initials.add_theme_color_override("font_color", TEXT)
-	_portrait_initials.mouse_filter = MOUSE_FILTER_IGNORE
-	frame.add_child(_portrait_initials)
-	var who_text := VBoxContainer.new()
-	who_text.size_flags_horizontal = SIZE_EXPAND_FILL
-	_ticket_caller = Label.new()
-	_ticket_caller.text = "Caller"
-	_ticket_caller.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ticket_caller.add_theme_font_size_override("font_size", 15)
-	_ticket_caller.add_theme_color_override("font_color", TEXT)
-	who_text.add_child(_ticket_caller)
-	_mood_label = Label.new()
-	_mood_label.add_theme_font_size_override("font_size", 11)
-	_mood_label.add_theme_color_override("font_color", MUTED)
-	who_text.add_child(_mood_label)
-	who.add_child(who_text)
-	v.add_child(who)
-	var id_row := HBoxContainer.new()
-	id_row.add_theme_constant_override("separation", 8)
-	var icon_plate := PanelContainer.new()
-	icon_plate.size_flags_vertical = SIZE_SHRINK_CENTER
-	var icon_sb := StyleBoxFlat.new()
-	icon_sb.bg_color = Color("243044")
-	icon_sb.set_corner_radius_all(4)
-	icon_sb.content_margin_left = 3
-	icon_sb.content_margin_right = 3
-	icon_sb.content_margin_top = 3
-	icon_sb.content_margin_bottom = 3
-	icon_plate.add_theme_stylebox_override("panel", icon_sb)
-	_issue_icon = TextureRect.new()
-	_issue_icon.custom_minimum_size = Vector2(32, 32)
-	_issue_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_issue_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_issue_icon.visible = false
-	icon_plate.add_child(_issue_icon)
-	id_row.add_child(icon_plate)
-	_ticket_id = Label.new()
-	_ticket_id.text = "NW-——"
-	_ticket_id.size_flags_horizontal = SIZE_EXPAND_FILL
-	_ticket_id.add_theme_font_size_override("font_size", 22)
-	_ticket_id.add_theme_color_override("font_color", ACCENT)
-	id_row.add_child(_ticket_id)
-	v.add_child(id_row)
-	_ticket_dept = Label.new()
-	_ticket_dept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ticket_dept.add_theme_font_size_override("font_size", 12)
-	_ticket_dept.add_theme_color_override("font_color", MUTED)
-	v.add_child(_ticket_dept)
-	_ticket_subject = Label.new()
-	_ticket_subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ticket_subject.add_theme_font_size_override("font_size", 13)
-	_ticket_subject.add_theme_color_override("font_color", TEXT)
-	v.add_child(_ticket_subject)
-	_patience_label = Label.new()
-	_patience_label.text = "Patience"
-	_patience_label.add_theme_font_size_override("font_size", 11)
-	_patience_label.add_theme_color_override("font_color", MUTED)
-	v.add_child(_patience_label)
-	_patience_bar = ProgressBar.new()
-	_patience_bar.min_value = 0
-	_patience_bar.max_value = 100
-	_patience_bar.value = 100
-	_patience_bar.show_percentage = false
-	_patience_bar.custom_minimum_size = Vector2(0, 10)
-	var pfill := StyleBoxFlat.new()
-	pfill.bg_color = ACCENT
-	pfill.set_corner_radius_all(2)
-	var ptrack := StyleBoxFlat.new()
-	ptrack.bg_color = Color("121820")
-	ptrack.set_corner_radius_all(2)
-	_patience_bar.add_theme_stylebox_override("fill", pfill)
-	_patience_bar.add_theme_stylebox_override("background", ptrack)
-	v.add_child(_patience_bar)
-	var kb := Label.new()
-	kb.text = "KB / SOP"
-	kb.add_theme_font_size_override("font_size", 11)
-	kb.add_theme_color_override("font_color", MUTED)
-	v.add_child(kb)
-	_sop_view = RichTextLabel.new()
-	_sop_view.bbcode_enabled = true
-	_sop_view.scroll_active = true
-	_sop_view.size_flags_vertical = SIZE_EXPAND_FILL
-	_sop_view.custom_minimum_size = Vector2(0, 140)
-	_sop_view.add_theme_color_override("default_color", TEXT)
-	_sop_view.add_theme_font_size_override("normal_font_size", 13)
-	_sop_view.text = "[color=#8a9ba8]SOP appears with the ticket. The second window mirrors it.[/color]"
-	v.add_child(_sop_view)
-	return panel
+func column_of(widget_id: String) -> String:
+	if _view:
+		return str(_view.column_of(widget_id))
+	return ""
 
 
-func _build_call_panel() -> Control:
-	var panel := _panel_container()
-	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	panel.size_flags_vertical = SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	panel.add_child(margin)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	margin.add_child(v)
-	var call_hdr := HBoxContainer.new()
-	call_hdr.add_theme_constant_override("separation", 8)
-	var ch := Label.new()
-	ch.text = "CALL"
-	ch.add_theme_font_size_override("font_size", 11)
-	ch.add_theme_color_override("font_color", MUTED)
-	ch.size_flags_horizontal = SIZE_EXPAND_FILL
-	call_hdr.add_child(ch)
-	_voice_status = Label.new()
-	_voice_status.add_theme_font_size_override("font_size", 11)
-	_voice_status.add_theme_color_override("font_color", ACCENT)
-	call_hdr.add_child(_voice_status)
-	_hold_btn = Button.new()
-	_hold_btn.text = "Hold"
-	_hold_btn.visible = false
-	_hold_btn.tooltip_text = "Caller waits. Sort the side queue to ease stress. The call clock keeps running."
-	_style_ghost_button(_hold_btn)
-	_hold_btn.pressed.connect(_begin_hold)
-	call_hdr.add_child(_hold_btn)
-	v.add_child(call_hdr)
-	_dialogue = RichTextLabel.new()
-	_dialogue.bbcode_enabled = true
-	_dialogue.scroll_active = true
-	_dialogue.size_flags_vertical = SIZE_EXPAND_FILL
-	_dialogue.custom_minimum_size = Vector2(0, 72)
-	_dialogue.add_theme_color_override("default_color", TEXT)
-	_dialogue.add_theme_font_size_override("normal_font_size", 15)
-	v.add_child(_dialogue)
-	_greet_row = HBoxContainer.new()
-	_greet_row.visible = false
-	_greet_row.add_theme_constant_override("separation", 8)
-	_greet_edit = LineEdit.new()
-	_greet_edit.placeholder_text = "Hi, how can I help?"
-	_greet_edit.size_flags_horizontal = SIZE_EXPAND_FILL
-	_greet_edit.text_submitted.connect(func(_t: String) -> void: _on_greet_submit())
-	_style_line_edit(_greet_edit)
-	_greet_row.add_child(_greet_edit)
-	var greet_btn := Button.new()
-	greet_btn.text = "Say it"
-	_style_primary_button(greet_btn)
-	greet_btn.pressed.connect(_on_greet_submit)
-	_greet_row.add_child(greet_btn)
-	v.add_child(_greet_row)
-	_name_row = HBoxContainer.new()
-	_name_row.visible = false
-	_name_row.add_theme_constant_override("separation", 8)
-	var name_lbl := Label.new()
-	name_lbl.text = "Name"
-	name_lbl.add_theme_color_override("font_color", MUTED)
-	_name_row.add_child(name_lbl)
-	_name_edit = LineEdit.new()
-	_name_edit.placeholder_text = "Type the ticket name"
-	_name_edit.size_flags_horizontal = SIZE_EXPAND_FILL
-	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_name_submit())
-	_style_line_edit(_name_edit)
-	_name_row.add_child(_name_edit)
-	_ptt_btn = Button.new()
-	_ptt_btn.text = "Push-to-Talk"
-	_ptt_btn.visible = false
-	_style_ghost_button(_ptt_btn)
-	_ptt_btn.button_down.connect(_on_ptt_down)
-	_ptt_btn.button_up.connect(_on_ptt_up)
-	_name_row.add_child(_ptt_btn)
-	var submit := Button.new()
-	submit.text = "Confirm"
-	_style_primary_button(submit)
-	submit.pressed.connect(_on_name_submit)
-	_name_row.add_child(submit)
-	v.add_child(_name_row)
-	_ask_row = HBoxContainer.new()
-	_ask_row.visible = false
-	_ask_row.add_theme_constant_override("separation", 8)
-	_ask_edit = LineEdit.new()
-	_ask_edit.placeholder_text = "Or type a question"
-	_ask_edit.size_flags_horizontal = SIZE_EXPAND_FILL
-	_ask_edit.text_submitted.connect(func(_t: String) -> void: _on_ask_submit())
-	_style_line_edit(_ask_edit)
-	_ask_row.add_child(_ask_edit)
-	var ask_btn := Button.new()
-	ask_btn.text = "Ask"
-	_style_primary_button(ask_btn)
-	ask_btn.pressed.connect(_on_ask_submit)
-	_ask_row.add_child(ask_btn)
-	v.add_child(_ask_row)
-	_choices = VBoxContainer.new()
-	_choices.visible = false
-	_choices.add_theme_constant_override("separation", 6)
-	v.add_child(_choices)
-	_checklist = VBoxContainer.new()
-	_checklist.visible = false
-	_checklist.add_theme_constant_override("separation", 6)
-	v.add_child(_checklist)
-	_escalate_btn = Button.new()
-	_escalate_btn.visible = false
-	_escalate_btn.text = "Escalate to Tier 2"
-	_style_ghost_button(_escalate_btn)
-	_escalate_btn.pressed.connect(_on_escalate_pressed)
-	v.add_child(_escalate_btn)
-	_hold_panel = _panel_container()
-	_hold_panel.visible = false
-	_hold_panel.size_flags_vertical = SIZE_EXPAND_FILL
-	var hold_margin := MarginContainer.new()
-	hold_margin.add_theme_constant_override("margin_left", 8)
-	hold_margin.add_theme_constant_override("margin_right", 8)
-	hold_margin.add_theme_constant_override("margin_top", 8)
-	hold_margin.add_theme_constant_override("margin_bottom", 8)
-	_hold_panel.add_child(hold_margin)
-	var hold_col := VBoxContainer.new()
-	hold_col.add_theme_constant_override("separation", 6)
-	hold_margin.add_child(hold_col)
-	var hold_head := HBoxContainer.new()
-	_hold_banner = Label.new()
-	_hold_banner.text = "ON HOLD"
-	_hold_banner.size_flags_horizontal = SIZE_EXPAND_FILL
-	_hold_banner.add_theme_color_override("font_color", AMBER)
-	hold_head.add_child(_hold_banner)
-	var resume := Button.new()
-	resume.text = "Resume call"
-	_style_primary_button(resume)
-	resume.pressed.connect(func() -> void: _end_hold(false))
-	hold_head.add_child(resume)
-	hold_col.add_child(hold_head)
-	_hold_remote_note = Label.new()
-	_hold_remote_note.text = "Sorter is on the KB window. Resume before their patience runs out."
-	_hold_remote_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hold_remote_note.visible = false
-	_hold_remote_note.add_theme_font_size_override("font_size", 12)
-	_hold_remote_note.add_theme_color_override("font_color", MUTED)
-	hold_col.add_child(_hold_remote_note)
-	_hold_host = Control.new()
-	_hold_host.custom_minimum_size = Vector2(0, 180)
-	_hold_host.size_flags_vertical = SIZE_EXPAND_FILL
-	hold_col.add_child(_hold_host)
-	v.add_child(_hold_panel)
-	_grade_panel = _panel_container()
-	_grade_panel.visible = false
-	var gmargin := MarginContainer.new()
-	gmargin.name = "Margin"
-	gmargin.add_theme_constant_override("margin_left", 12)
-	gmargin.add_theme_constant_override("margin_right", 12)
-	gmargin.add_theme_constant_override("margin_top", 8)
-	gmargin.add_theme_constant_override("margin_bottom", 8)
-	_grade_panel.add_child(gmargin)
-	var gv := VBoxContainer.new()
-	gv.name = "VBox"
-	gv.add_theme_constant_override("separation", 4)
-	gmargin.add_child(gv)
-	v.add_child(_grade_panel)
-	_next_btn = Button.new()
-	_next_btn.visible = false
-	_next_btn.custom_minimum_size = Vector2(0, 40)
-	_style_primary_button(_next_btn)
-	_next_btn.pressed.connect(_on_next_pressed)
-	v.add_child(_next_btn)
-	_break_panel = _panel_container()
-	_break_panel.visible = false
-	var bmargin := MarginContainer.new()
-	bmargin.add_theme_constant_override("margin_left", 12)
-	bmargin.add_theme_constant_override("margin_right", 12)
-	bmargin.add_theme_constant_override("margin_top", 10)
-	bmargin.add_theme_constant_override("margin_bottom", 10)
-	_break_panel.add_child(bmargin)
-	var break_box := VBoxContainer.new()
-	break_box.add_theme_constant_override("separation", 6)
-	bmargin.add_child(break_box)
-	var break_title := Label.new()
-	break_title.text = "BETWEEN CALLS"
-	break_title.add_theme_font_size_override("font_size", 12)
-	break_title.add_theme_color_override("font_color", ACCENT)
-	break_box.add_child(break_title)
-	_break_label = Label.new()
-	_break_label.text = "Next call in 15s"
-	_break_label.add_theme_font_size_override("font_size", 20)
-	_break_label.add_theme_color_override("font_color", TEXT)
-	break_box.add_child(_break_label)
-	var break_note := Label.new()
-	break_note.text = "Stress eases while you wait."
-	break_note.add_theme_font_size_override("font_size", 12)
-	break_note.add_theme_color_override("font_color", MUTED)
-	break_box.add_child(break_note)
-	v.add_child(_break_panel)
-	_ready_btn = Button.new()
-	_ready_btn.visible = false
-	_ready_btn.text = "  Ready  "
-	_ready_btn.custom_minimum_size = Vector2(0, 40)
-	_style_primary_button(_ready_btn)
-	_ready_btn.pressed.connect(_on_ready_pressed)
-	v.add_child(_ready_btn)
-	return panel
+func commit_layout() -> void:
+	if _view:
+		_view.commit_layout()
 
 
-func _build_av_panel() -> Control:
-	var panel := _panel_container()
-	panel.custom_minimum_size = Vector2(196, 0)
-	panel.size_flags_vertical = SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	panel.add_child(margin)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	margin.add_child(v)
-	var hdr := Label.new()
-	hdr.text = "AGENT AV"
-	hdr.add_theme_font_size_override("font_size", 11)
-	hdr.add_theme_color_override("font_color", MUTED)
-	v.add_child(hdr)
-	_softphone_label = Label.new()
-	_softphone_label.text = "Softphone · —"
-	_softphone_label.add_theme_font_size_override("font_size", 11)
-	_softphone_label.add_theme_color_override("font_color", ACCENT)
-	v.add_child(_softphone_label)
-	var cam_frame := PanelContainer.new()
-	var cam_sb := StyleBoxFlat.new()
-	cam_sb.bg_color = TICKET_BG
-	cam_sb.set_border_width_all(1)
-	cam_sb.border_color = PANEL_EDGE
-	cam_sb.set_corner_radius_all(4)
-	cam_frame.add_theme_stylebox_override("panel", cam_sb)
-	cam_frame.custom_minimum_size = Vector2(0, 96)
-	v.add_child(cam_frame)
-	var cam_stack := Control.new()
-	cam_stack.custom_minimum_size = Vector2(160, 90)
-	cam_frame.add_child(cam_stack)
-	var cam_bg := ColorRect.new()
-	cam_bg.color = Color("0e141c")
-	cam_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	cam_stack.add_child(cam_bg)
-	_cam_preview = TextureRect.new()
-	_cam_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_cam_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_cam_preview.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	cam_stack.add_child(_cam_preview)
-	var cam_placeholder := Label.new()
-	cam_placeholder.text = "WEBCAM\nOFFLINE"
-	cam_placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cam_placeholder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cam_placeholder.add_theme_font_size_override("font_size", 12)
-	cam_placeholder.add_theme_color_override("font_color", MUTED)
-	cam_placeholder.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	cam_placeholder.mouse_filter = MOUSE_FILTER_IGNORE
-	cam_stack.add_child(cam_placeholder)
-	_cam_preview.set_meta("placeholder", cam_placeholder)
-	_cam_status = Label.new()
-	_cam_status.text = "Camera off — opt in below"
-	_cam_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cam_status.add_theme_font_size_override("font_size", 10)
-	_cam_status.add_theme_color_override("font_color", MUTED)
-	v.add_child(_cam_status)
-	_cam_toggle = CheckButton.new()
-	_cam_toggle.text = "Enable camera"
-	_cam_toggle.add_theme_color_override("font_color", TEXT)
-	_cam_toggle.toggled.connect(_on_cam_toggled)
-	v.add_child(_cam_toggle)
-	_mic_status = Label.new()
-	_mic_status.text = "Mic off — type names"
-	_mic_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mic_status.add_theme_font_size_override("font_size", 10)
-	_mic_status.add_theme_color_override("font_color", MUTED)
-	v.add_child(_mic_status)
-	_mic_toggle = CheckButton.new()
-	_mic_toggle.text = "Enable mic (PTT)"
-	_mic_toggle.add_theme_color_override("font_color", TEXT)
-	_mic_toggle.toggled.connect(_on_mic_toggled)
-	v.add_child(_mic_toggle)
-	var note := Label.new()
-	note.text = "Camera and mic are optional. The keyboard always works. Hold V to talk, or Space when you are not typing."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_size_override("font_size", 10)
-	note.add_theme_color_override("font_color", MUTED)
-	v.add_child(note)
-	return panel
-
-
-func _try_icon(parent: Node, rel: String, size: float) -> void:
-	var tex: Texture2D = _ArtLibrary.load_texture(rel)
-	if tex == null:
+func _shortcut(key: InputEventKey) -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	var typing := focus is LineEdit
+	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
+	var ctrl := key.ctrl_pressed or key.meta_pressed
+	if ctrl and code == KEY_K and _view and _view._search_edit:
+		_view._search_edit.grab_focus()
+		get_viewport().set_input_as_handled()
 		return
-	var rect := TextureRect.new()
-	rect.texture = tex
-	rect.custom_minimum_size = Vector2(size, size)
-	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rect.size_flags_vertical = SIZE_SHRINK_CENTER
-	parent.add_child(rect)
+	if typing:
+		return
+	if code == KEY_G and _view:
+		_view.toggle_goals()
+		get_viewport().set_input_as_handled()
+		return
+	if code == KEY_H:
+		_begin_hold()
+		get_viewport().set_input_as_handled()
+		return
+	if code == KEY_ENTER or code == KEY_KP_ENTER:
+		_confirm_enter()
+		get_viewport().set_input_as_handled()
+		return
+	if code >= KEY_1 and code <= KEY_4:
+		_activate_pick(int(code - KEY_1) + 1)
+		get_viewport().set_input_as_handled()
 
 
-func _panel_container() -> PanelContainer:
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, 0.90)
-	sb.set_border_width_all(1)
-	sb.border_color = PANEL_EDGE
-	sb.set_corner_radius_all(4)
-	panel.add_theme_stylebox_override("panel", sb)
-	return panel
+func _confirm_enter() -> void:
+	if _phase == Phase.RING:
+		_on_accept_pressed()
+		return
+	if _phase == Phase.GREET:
+		_on_greet_submit()
+		return
+	if _phase == Phase.NAME_CHECK:
+		_on_name_submit()
+		return
+	if _phase == Phase.INTAKE and _ask_edit and _ask_edit.text.strip_edges() != "":
+		_on_ask_submit()
+		return
+	if _phase == Phase.BREAK:
+		_on_ready_pressed()
+		return
+	if _phase == Phase.GRADE:
+		_on_next_pressed()
+		return
+	_activate_pick(1)
 
 
-func _style_primary_button(btn: Button) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = ACCENT
-	normal.set_corner_radius_all(3)
-	normal.content_margin_left = 12
-	normal.content_margin_right = 12
-	normal.content_margin_top = 6
-	normal.content_margin_bottom = 6
-	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.bg_color = ACCENT.lightened(0.1)
-	var pressed: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = ACCENT.darkened(0.1)
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_color_override("font_color", BG)
-	btn.add_theme_color_override("font_hover_color", BG)
-	btn.add_theme_color_override("font_pressed_color", BG)
-	btn.add_theme_font_size_override("font_size", 14)
+func _activate_pick(index: int) -> void:
+	var box: Node = null
+	if _checklist and _checklist.visible:
+		box = _checklist
+	elif _choices and _choices.visible:
+		box = _choices
+	if box == null:
+		return
+	var n := 0
+	for child in box.get_children():
+		if not (child is Button):
+			continue
+		var btn := child as Button
+		if btn.disabled or not btn.visible:
+			continue
+		n += 1
+		if n == index:
+			btn.pressed.emit()
+			return
 
 
-func _style_ghost_button(btn: Button) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = TICKET_BG
-	normal.set_border_width_all(1)
-	normal.border_color = PANEL_EDGE
-	normal.set_corner_radius_all(3)
-	normal.content_margin_left = 10
-	normal.content_margin_right = 10
-	normal.content_margin_top = 4
-	normal.content_margin_bottom = 4
-	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.border_color = AMBER
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
-	btn.add_theme_color_override("font_color", TEXT)
-	btn.add_theme_font_size_override("font_size", 12)
+func _apply_choice_numbers() -> void:
+	var box: Node = null
+	if _checklist and _checklist.visible:
+		box = _checklist
+	elif _choices and _choices.visible:
+		box = _choices
+	if box == null:
+		return
+	var n := 0
+	for child in box.get_children():
+		if not (child is Button):
+			continue
+		var btn := child as Button
+		if not btn.has_meta("raw"):
+			btn.set_meta("raw", btn.text)
+		n += 1
+		if n > 9:
+			break
+		btn.text = "%d   %s" % [n, str(btn.get_meta("raw"))]
+
+
+func _ptt_key_name() -> String:
+	var key_name := OS.get_keycode_string(UserSettings.ptt_keycode)
+	if key_name == "":
+		return "V"
+	return key_name
+
+
+func _strip_bbcode(bbcode: String) -> String:
+	var out := ""
+	var i := 0
+	while i < bbcode.length():
+		if bbcode.substr(i, 1) == "[":
+			var close := bbcode.find("]", i)
+			if close < 0:
+				out += bbcode.substr(i)
+				break
+			i = close + 1
+			continue
+		var ch := bbcode.substr(i, 1)
+		out += " " if ch == "\n" else ch
+		i += 1
+	return out.strip_edges()
 
 
 func _style_choice_button(btn: Button) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = TICKET_BG
-	normal.set_border_width_all(1)
-	normal.border_color = PANEL_EDGE
-	normal.set_corner_radius_all(3)
-	normal.content_margin_left = 12
-	normal.content_margin_right = 12
-	normal.content_margin_top = 8
-	normal.content_margin_bottom = 8
-	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.border_color = ACCENT
-	hover.bg_color = Color(0.14, 0.22, 0.28)
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
-	btn.add_theme_stylebox_override("disabled", normal)
-	btn.add_theme_color_override("font_color", TEXT)
-	btn.add_theme_color_override("font_hover_color", TEXT)
-	btn.add_theme_color_override("font_disabled_color", MUTED)
-	btn.add_theme_font_size_override("font_size", 14)
-
-
-func _style_line_edit(edit: LineEdit) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = TICKET_BG
-	sb.set_border_width_all(1)
-	sb.border_color = PANEL_EDGE
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	edit.add_theme_stylebox_override("normal", sb)
-	var focus: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
-	focus.border_color = ACCENT
-	edit.add_theme_stylebox_override("focus", focus)
-	edit.add_theme_color_override("font_color", TEXT)
-	edit.add_theme_color_override("font_placeholder_color", MUTED)
+	btn.theme_type_variation = "ChoiceButton"
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.focus_mode = Control.FOCUS_NONE
 
 
 func _set_dialogue(bbcode: String) -> void:
 	if _dialogue:
 		_dialogue.text = bbcode
+	if _view == null:
+		return
+	var plain := _strip_bbcode(bbcode)
+	var kind := "system"
+	var author := "HelpNow"
+	if plain.begins_with("You:"):
+		kind = "you"
+		author = "You"
+		plain = plain.substr(4).strip_edges()
+	elif _identity_open and plain.begins_with(_caller_short()):
+		kind = "caller"
+		author = _caller_short()
+	_view.push_feed(author, plain, kind)
 
 
 func _clear_container(node: Node) -> void:
@@ -2527,18 +1995,11 @@ func _format_clock(seconds: float) -> String:
 
 
 func _on_stress_changed(value: float) -> void:
-	if _stress_bar == null:
+	if _view:
+		_view.set_stress(value)
 		return
-	_stress_bar.value = value
-	_stress_label.text = "Stress %d" % int(value)
-	var fill: StyleBoxFlat = _stress_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	if fill:
-		if value >= 80.0:
-			fill.bg_color = DANGER
-		elif value >= 50.0:
-			fill.bg_color = AMBER
-		else:
-			fill.bg_color = ACCENT
+	if _stress_label:
+		_stress_label.text = "Stress %d" % int(value)
 
 
 func _on_score_changed(value: int) -> void:
@@ -2553,10 +2014,9 @@ func _on_clock(text: String) -> void:
 
 func _refresh_economy() -> void:
 	if _economy_label:
-		_economy_label.text = "Bonus %s · Bank %s" % [
-			GameState.money(GameState.unbanked_bonus()),
-			GameState.money(GameState.bank),
-		]
+		_economy_label.text = GameState.money(GameState.bank)
+	if _view:
+		_view.refresh_side()
 
 
 func _pulse_stress() -> void:

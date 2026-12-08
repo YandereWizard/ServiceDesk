@@ -30,7 +30,7 @@ Unlimited mode, a later milestone, takes the $3M finish line off. The job contin
 
 ### Lose
 
-On the default mode you die from stress when the stress meter at the top of the screen hits 100. Death restarts that morning. The game checkpoints each day, so a failed day is replayed from that morning rather than from the start of the run.
+On the default mode you die from stress when the stress meter hits 100. Death restarts that morning. The game checkpoints each day, so a failed day is replayed from that morning rather than from the start of the run.
 
 A later Hardcore mode makes death end the run.
 
@@ -62,7 +62,7 @@ A type-only path always remains, for accessibility and for play without a microp
 
 ### Stress
 
-The meter is at the top of the screen. Some answers and some calls add stress: angry callers, wrong answers, slow calls. At 100 on the default mode, you die and the morning checkpoint reloads.
+The meter is the Your stress widget in the right column of the HelpNow desk. Some answers and some calls add stress: angry callers, wrong answers, slow calls. At 100 on the default mode, you die and the morning checkpoint reloads.
 
 ### Stress relief
 
@@ -116,7 +116,7 @@ One complete IT help desk workday, about 12 minutes. All player input is typed. 
 
 ### What main ships now
 
-The current slice is `0.6.0-monitors` (Monday, Tuesday, and three second-monitor games). Later milestones below are still ahead of it where this table says so.
+The current slice is `0.7.0-helpnow` (Monday, Tuesday, three second-monitor games, and the HelpNow desk). Later milestones below are still ahead of it where this table says so.
 
 | Area | Shipping slice | Still ahead of this slice |
 |------|----------------|---------------------------|
@@ -124,13 +124,13 @@ The current slice is `0.6.0-monitors` (Monday, Tuesday, and three second-monitor
 | Flow | Ring until accept or decline. Greeting. Name (identity stays hidden until it matches). Three useful questions unlock the real causes. Diagnose, resolve in order or escalate, close, then an S–D card. A 15-second break (Ready skips it) before the next ring. | Speech that is bundled, so it works with no extra install |
 | Identity | Portrait is a question mark. Issue, account, and the real SOP stay hidden until the typed or spoken name matches. `caller_id_percent` is 0 in both shift files. A settings override can show a number and a likely name on that fraction of calls. The player still types the name to confirm. | A non-zero default percent |
 | Grade | S–D. Once intake is tracked: greeting 13, verification 13, intake 12, fix 37, speed 12, tone 13. Cutoffs: S at 94, A at 84, B at 72, C at 60, otherwise D. Nothing below D. Patience left is 20% of the tone score. A hang-up is a D and pays $0. Bonuses: S $72, A $48, B $28, C $12, D $0. | Whether this table survives the $3M tune (see Open questions) |
-| Stress | Monday starts at 16. Tuesday starts at 20. At 100 the death screen says you died at the desk and restarts **that** morning. Days already clocked out stay in the bank. The failed morning is not paid. The between-call break eases stress by 0.35 per second. | Hardcore, where death ends the run |
-| Patience | A bar on the ticket. Calm waits longest, then anxious, then angry; the VIP is shorter, and Tuesday is shorter than Monday. Hold, a long idle, and an irrelevant question drain it faster. Crossing a threshold plays an impatience line and adds stress. At 0 the caller hangs up. | A locked table for every later day |
+| Stress | Monday starts at 16. Tuesday starts at 20. The meter is the Your stress widget on the right of the HelpNow desk (same 100 = death). At 100 the death screen says you died at the desk and restarts **that** morning. Days already clocked out stay in the bank. The failed morning is not paid. The between-call break eases stress by 0.35 per second. | Hardcore, where death ends the run |
+| Patience | A bar on the Call widget, next to the caller. Calm waits longest, then anxious, then angry; the VIP is shorter, and Tuesday is shorter than Monday. Hold, a long idle, and an irrelevant question drain it faster. Crossing a threshold plays an impatience line and adds stress. At 0 the caller hangs up. | A locked table for every later day |
 | Pay | $186 base plus the per-call bonus, both days. Payday shows base, bonuses, the bank, and how many shifts like this one sit between the player and $3M. Clock-out writes `user://career.cfg` (bank, days finished, day index, calls taken, stress deaths). Eight S grades pay $186 + $576 = $762, not the ~$150,000 pacing average. | Investing, gambling, and a pay tune that can actually reach $3M in about 20 days |
 | Relief | The hold sorter stays on the desk: a right bin eases stress by 1.2, a wrong bin adds 2, and hold time still costs the speed grade. The second monitor is a separate surface with three games. Low: Auto Slicer, cuts ease stress and a miss never adds any. Medium: Saucer Rampage, kills and wave clears ease stress, dying adds a little. High: Tower Defense IT, an early wave and a clear ease a lot, a breach adds stress, and it keeps running during a call. The numbers are the slice tune in `data/minigame_balance.json`, not a locked table. The desk SOP stays on the ticket. The game screen has an SOP button. There is no "getting caught." | A catch penalty |
 | Audio | Ring (`audio/sfx/ring.wav`) loops on the Ring bus until accept or decline. Hold music (`audio/sfx/hold_music.wav`) loops while the sorter is up. Both are original synthesis, public domain (CC0). See `data/audio/CREDITS.md`. | — |
 | Voice | Baked espeak-ng placeholders for three personalities across issue types, including Tuesday's new types and the intake / impatience lines, at `audio/calls/<voice_dir>/<line_id>.ogg`. Harper and Quinn still share `angry/outage`, so those spoken lines match. Morgan's password lines still live in `audio/calls/password_purge/`. | A commercial-use license check and quality VO |
-| Input | Greeting, name, questions, and close can be typed. Hold **V** (or Space when a field is not focused) records from the selected mic. `tools/stt_helper.py` fills the field if Vosk or whisper.cpp is installed; otherwise it reports unavailable and typing continues. Windows launches it with `py -3`, then `python`, then `python3` (Linux and macOS: `python3`, then `python`). Settings can store an interpreter path, and shows whether Python and a model were found. A spoken name matches if case, punctuation, and a small edit distance line up. The player confirms before the line is sent. Settings (title or Esc) pick the input device, show a live meter, and set master / ring / music / voice. Saved in `user://settings.cfg`. `audio/driver/enable_input` is on. | A model shipped with the game, so speech works on a fresh install |
+| Input | Greeting, name, questions, and close can be typed. Number keys 1–4 pick a choice. Enter sends the line or confirms choice 1. H holds. G opens daily goals. Hold **V** (or Space when a field is not focused) records from the selected mic. `tools/stt_helper.py` fills the field if Vosk or whisper.cpp is installed; otherwise it reports unavailable and typing continues. Windows launches it with `py -3`, then `python`, then `python3` (Linux and macOS: `python3`, then `python`). Settings can store an interpreter path, and shows whether Python and a model were found. A spoken name matches if case, punctuation, and a small edit distance line up. The player confirms before the line is sent. Settings (title or Esc) pick the theme (Light, Dark, Help Desk '98), a layout preset, the input device, a live meter, and master / ring / music / voice. Theme and layout are saved in `user://settings.cfg` and apply live. `audio/driver/enable_input` is on. | A model shipped with the game, so speech works on a fresh install |
 
 ## Later milestones
 

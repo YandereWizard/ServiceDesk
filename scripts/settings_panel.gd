@@ -27,6 +27,8 @@ var _mic_option: OptionButton
 var _mic_hint: Label
 var _meter: ProgressBar
 const _Speech = preload("res://scripts/speech_to_text.gd")
+const _DeskTheme = preload("res://scripts/desk_theme.gd")
+const _DeskLayout = preload("res://scripts/desk_layout.gd")
 
 var _ptt_btn: Button
 var _ptt_space: CheckButton
@@ -37,6 +39,7 @@ var _voice_effect: AudioEffectRecord
 var _voice_testing: bool = false
 var _caller_id: HSlider
 var _caller_id_label: Label
+var _theme_buttons: Dictionary = {}
 var _mic: AudioStreamPlayer
 var _capturing_ptt: bool = false
 var _ready_sliders: bool = false
@@ -99,6 +102,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open() -> void:
 	_refresh_from_settings()
+	_skin()
 	visible = true
 	_start_meter()
 	call_deferred("_refresh_voice_status")
@@ -170,6 +174,42 @@ func _build() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 8)
 	scroll.add_child(v)
+
+	_add_section(v, "APPEARANCE")
+	var theme_row := HBoxContainer.new()
+	theme_row.add_theme_constant_override("separation", 6)
+	v.add_child(theme_row)
+	for theme_id in ["dark", "light", "win98"]:
+		var theme_btn := Button.new()
+		theme_btn.text = _DeskTheme.display_name(theme_id)
+		theme_btn.pressed.connect(_on_theme.bind(theme_id))
+		theme_row.add_child(theme_btn)
+		_theme_buttons[theme_id] = theme_btn
+	var theme_note := Label.new()
+	theme_note.text = "Light, Dark, and Help Desk '98. The header button cycles them too. Saved in user://settings.cfg."
+	theme_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	theme_note.add_theme_font_size_override("font_size", 11)
+	v.add_child(theme_note)
+
+	_add_section(v, "LAYOUT")
+	var layout_row := HBoxContainer.new()
+	layout_row.add_theme_constant_override("separation", 6)
+	v.add_child(layout_row)
+	var presets := [
+		["default", "Default"],
+		["caller_left", "Caller left"],
+		["caller_right", "Caller right"],
+		["compact", "Compact"],
+	]
+	for preset in presets:
+		var preset_btn := Button.new()
+		preset_btn.text = str(preset[1])
+		preset_btn.pressed.connect(_on_layout_preset.bind(str(preset[0])))
+		layout_row.add_child(preset_btn)
+	var edit_btn := Button.new()
+	edit_btn.text = "Edit layout"
+	edit_btn.pressed.connect(_on_edit_layout)
+	v.add_child(edit_btn)
 
 	_add_section(v, "AUDIO")
 	_master = _add_slider(v, "Master", "_on_master")
@@ -325,6 +365,7 @@ func _build() -> void:
 	footer.add_theme_font_size_override("font_size", 11)
 	footer.add_theme_color_override("font_color", Color(MUTED.r, MUTED.g, MUTED.b, 0.85))
 	v.add_child(footer)
+	_skin()
 
 
 func _add_section(parent: Node, text: String) -> void:
@@ -626,19 +667,45 @@ func _stop_meter() -> void:
 
 
 func _style_ghost(btn: Button) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = TICKET_BG
-	normal.set_border_width_all(1)
-	normal.border_color = PANEL_EDGE
-	normal.set_corner_radius_all(3)
-	normal.content_margin_left = 10
-	normal.content_margin_right = 10
-	normal.content_margin_top = 4
-	normal.content_margin_bottom = 4
-	var hover := normal.duplicate()
-	hover.border_color = ACCENT
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
-	btn.add_theme_color_override("font_color", TEXT)
+	btn.theme_type_variation = "GhostButton"
 	btn.add_theme_font_size_override("font_size", 12)
+
+
+func _on_theme(id: String) -> void:
+	UserSettings.set_theme_id(id)
+
+
+func _on_layout_preset(name: String) -> void:
+	var state: Dictionary = _DeskLayout.preset_state(name)
+	UserSettings.set_layout(
+		str(state.get("preset", name)),
+		bool(state.get("compact", false)),
+		_DeskLayout.join_csv(state.get("left", [])),
+		_DeskLayout.join_csv(state.get("center", [])),
+		_DeskLayout.join_csv(state.get("right", []))
+	)
+
+
+func _on_edit_layout() -> void:
+	_close()
+	var host := get_parent()
+	if host and host.has_method("open_edit_layout"):
+		host.open_edit_layout()
+
+
+func _skin() -> void:
+	if _panel_root == null:
+		return
+	_panel_root.theme = _DeskTheme.build(UserSettings.theme_id)
+	_panel_root.remove_theme_stylebox_override("panel")
+	_clear_label_colors(_panel_root)
+	for id in _theme_buttons.keys():
+		var btn: Button = _theme_buttons[id]
+		btn.theme_type_variation = "PrimaryButton" if id == UserSettings.theme_id else "GhostButton"
+
+
+func _clear_label_colors(node: Node) -> void:
+	if node is Control:
+		node.remove_theme_color_override("font_color")
+	for child in node.get_children():
+		_clear_label_colors(child)

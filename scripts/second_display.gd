@@ -269,7 +269,7 @@ func _boot() -> void:
 		scene_path = current.scene_file_path
 	var headless := DisplayServer.get_name() == "headless"
 	var skip := headless or suppress_prompt or UserSettings.monitor_prompted
-	if scene_path.ends_with("smoke.tscn") or scene_path.ends_with("shot_minigames.tscn") or scene_path.ends_with("shot_harness.tscn"):
+	if scene_path.ends_with("smoke.tscn") or scene_path.ends_with("shot_minigames.tscn") or scene_path.ends_with("shot_harness.tscn") or scene_path.ends_with("shot_helpnow.tscn"):
 		skip = true
 	if not skip:
 		_show_prompt()
