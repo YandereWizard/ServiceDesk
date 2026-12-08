@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "wifi_omar",
+  "call_type": "wifi",
+  "title": "Guest SSID",
+  "ticket_id": "NW-21077",
+  "caller_name": "Omar Shah",
+  "caller_id": "omar_shah",
+  "department": "Facilities",
+  "subject": "Cedar conference room fell back to the guest network",
+  "difficulty": "hard",
+  "target_seconds": 80,
+  "personality": "calm",
+  "mood": "dry",
+  "voice": "AI",
+  "voice_dir": "calm/wifi",
+  "stress_passive": 0.05,
+  "overtime_stress": 0.34,
+  "sop": {
+    "kb_id": "NW-KB-NET-12",
+    "title": "One room on the guest SSID",
+    "lines": [
+      "If the hallway works and the room does not, it is the access point.",
+      "Root cause to pick: Cedar fell back to Northwave Guest.",
+      "Then, in order:",
+      "1. Confirm the room should be on Staff.",
+      "2. Re-push that AP's profile.",
+      "3. Join Staff from inside the room."
+    ],
+    "warn": "Replacing a laptop wireless card does not rename the SSID."
+  },
+  "grade_roast": {
+    "S": "Lead: Clean ticket. The caller sounded like a person at the end. Rare.",
+    "A": "Lead: Solid close. QA would sign this without a meeting.",
+    "B": "Lead: It got fixed. The path there was a little scenic.",
+    "C": "Lead: Closed, with notes. Several notes.",
+    "D": "Lead: We survived. The runbook did not."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hello. Cedar conference room is offering Northwave Guest instead of Staff. Guests get a sponsor page and then get dropped. The hallway is fine.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "That's not the facilities tech. I'm Omar.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Omar Shah. The access point in Cedar is the one that came back wrong.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 11
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Good. It's the room, not a laptop. Glad we're starting there.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "The room is full of people. We can skip the edge.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "One room advertises Guest after a controller push. The hallway Staff network is healthy.",
+    "choices": [
+      {
+        "id": "ssid",
+        "text": "The Cedar access point fell back to the guest SSID after the controller push.",
+        "vague": "Something about that room's network name",
+        "correct": true,
+        "reply": "The AP, not the laptops. Staff isn't even in the list in there. Yes.",
+        "line_id": "diagnose_ssid",
+        "stress": 0
+      },
+      {
+        "id": "nic",
+        "text": "Replace the wireless card in the caller's laptop.",
+        "vague": "One laptop's wireless card",
+        "correct": false,
+        "reply": "My laptop works in the hallway. So does everyone else's. It's the room.",
+        "line_id": "diagnose_nic",
+        "stress": 10
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "Follow the KB in order. Swapping a laptop card leaves the room on Guest.",
+    "steps": [
+      {
+        "id": "name",
+        "text": "Confirm Cedar should broadcast Northwave-Staff, not Guest."
+      },
+      {
+        "id": "push",
+        "text": "Re-push the Staff profile to that access point."
+      },
+      {
+        "id": "join",
+        "text": "Have someone in the room join Staff and open the portal."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "Staff is back on the list. I'll tell the meeting they can stop reading the sponsor page.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate a laptop replacement",
+    "correct": false,
+    "reply": "New laptops will join the same wrong name. Let's fix the access point.",
+    "line_id": "escalate",
+    "stress": 8
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Thanks. I'll note the controller push on the facilities log.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. The meeting can start.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "All right. I have three more rooms to walk.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Hold is fine. The sponsor page is still up on the projector, which is a choice.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0248",
+  "profile": {
+    "title": "Facilities tech",
+    "site": "Conference wing",
+    "account": "oshah"
+  },
+  "vip": false,
+  "patience": {
+    "max": 90,
+    "drain": 0.504,
+    "hold_mult": 2.0,
+    "slow_after": 18,
+    "slow_mult": 1.65,
+    "irrelevant_hit": 14,
+    "snap_stress": 8,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "A laptop. Same one I use in the rest of the building.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "The network list shows Northwave Guest, not Staff. Guest asks for a sponsor code and then drops.",
+        "line_id": "q_error",
+        "clue": "Room is advertising Guest, not the Staff SSID.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "After the controller push at ten. The hallway Staff network is still fine.",
+        "line_id": "q_when",
+        "clue": "Started after a controller push. Other rooms are fine.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "Facilities said the access point in Cedar took a new profile and came back on the guest name.",
+        "line_id": "q_changed",
+        "clue": "That AP fell back to the guest SSID.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "The whole conference room. People who walk to the hallway get on Staff immediately.",
+        "line_id": "q_others",
+        "clue": "Everyone in the room. Isolates the access point, not one laptop.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "The room is still on the guest name."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "People are reading the sponsor-code screen out loud. It's a lot."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'll hang up and move the meeting to the hallway."
+    }
+  ]
+}

@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "badge_chris",
+  "call_type": "badge",
+  "title": "VIP Badge",
+  "ticket_id": "NW-21002",
+  "caller_name": "Chris Adelman",
+  "caller_id": "chris_adelman",
+  "department": "Office of the CRO",
+  "subject": "Exec elevator rejects the primary badge",
+  "difficulty": "hard",
+  "target_seconds": 65,
+  "personality": "angry",
+  "mood": "clipped",
+  "voice": "AI",
+  "voice_dir": "angry/badge",
+  "stress_passive": 0.2,
+  "overtime_stress": 0.65,
+  "sop": {
+    "kb_id": "NW-KB-SEC-04",
+    "title": "Primary badge cloned from a revoked spare",
+    "lines": [
+      "One red reader and a working lobby means the badge, not the building.",
+      "Root cause to pick: the primary still holds the revoked spare's certificate.",
+      "Then, in order:",
+      "1. Match the serial to the primary token.",
+      "2. Leave the spare revoked. Push a new cert to the primary only.",
+      "3. Watch one green tap on the exec reader."
+    ],
+    "warn": "Rebooting every reader is the wrong close. Other people are already getting in."
+  },
+  "grade_roast": {
+    "S": "Lead: The CRO is in the room and still speaking to you. That is the review.",
+    "A": "Lead: Firm and correct. Nobody got reimaged. Growth.",
+    "B": "Lead: Fixed, but QA could hear your soul leave.",
+    "C": "Lead: The ticket is shut. The relationship is on a PIP.",
+    "D": "Lead: They're on with your manager now. Good luck."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Chris Adelman. The executive elevator just refused my badge, the reader flashed red twice, and I have a board preview in four minutes. Do not reboot every door in the building.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "That is not my name. Read the ticket. I don't have time to spell it twice.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Yes. Now look at the token, not the door.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 14
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Good. Talk to me like this is one badge.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "Fix the tone or get me security. The preview will not move.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "One badge fails on the exec reader. The lobby worked an hour ago. A lost spare was revoked, and this badge was copied from that spare.",
+    "choices": [
+      {
+        "id": "spare",
+        "text": "The lost spare was revoked, and the primary badge still carries that spare's certificate.",
+        "vague": "Something about this badge's token",
+        "correct": true,
+        "reply": "The spare. Yes. Revoking it stranded the badge I am holding. Fix that, not the building.",
+        "line_id": "diagnose_spare",
+        "stress": 0
+      },
+      {
+        "id": "readers",
+        "text": "Reboot every reader on the exec floor and wait for them to resync.",
+        "vague": "Reboot the door readers",
+        "correct": false,
+        "reply": "Other people are walking through that door. You will not reboot the floor for one badge.",
+        "line_id": "diagnose_readers",
+        "stress": 14
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "Follow the KB in order. Rebooting readers is the trap.",
+    "steps": [
+      {
+        "id": "serial",
+        "text": "Match the badge serial to the primary token, not the lost spare."
+      },
+      {
+        "id": "revoke",
+        "text": "Keep the spare revoked. Push a new certificate to the primary only."
+      },
+      {
+        "id": "test",
+        "text": "Have Chris tap the exec reader once and confirm a green light."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "Green. I'm walking in. Note that the spare stays dead.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Reboot all exec readers",
+    "correct": false,
+    "reply": "No. That is how you turn one badge into a floor incident. I needed a certificate.",
+    "line_id": "escalate",
+    "stress": 14
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Noted. The spare stays revoked. Don't make me call back.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. Update the ticket before the preview starts.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "We're done. I have a room waiting.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "I do not hold in a stairwell before a board preview. The music can stop.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0101",
+  "profile": {
+    "title": "Chief Revenue Officer",
+    "site": "Exec suite",
+    "account": "cadelman"
+  },
+  "vip": true,
+  "patience": {
+    "max": 64,
+    "drain": 0.78,
+    "hold_mult": 2.5,
+    "slow_after": 8,
+    "slow_mult": 2.0,
+    "irrelevant_hit": 18,
+    "snap_stress": 16,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "I am standing at an elevator, not at a computer. Do not ask me to reboot a laptop I am not holding.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "The reader flashes red twice. Security portal says the spare token was revoked this morning.",
+        "line_id": "q_error",
+        "clue": "Reader is red. The revoked token is the spare, and it is the one this badge is using.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "First badge tap of the day. The lobby turnstile worked an hour ago. This elevator does not.",
+        "line_id": "q_when",
+        "clue": "Lobby worked. Exec reader fails. Not a building-wide outage.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "I reported a lost spare yesterday. Someone revoked it, and this badge was copied from that spare.",
+        "line_id": "q_changed",
+        "clue": "Lost spare was revoked. Primary badge still carries the spare's certificate.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "No. Other people are getting on the elevator. It is my badge.",
+        "line_id": "q_others",
+        "clue": "One badge. Not the reader and not the whole floor.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "I am standing at a door. A board preview does not wait on hold music."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Red flash. Still red. Say something useful."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "Hanging up. I will have security meet me, and then I will ask who was on this line."
+    }
+  ]
+}

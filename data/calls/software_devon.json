@@ -66,7 +66,8 @@
         "correct": true,
         "reply": "Software Center, approved package. That's the one.",
         "line_id": "diagnose_catalog",
-        "stress": 0
+        "stress": 0,
+        "vague": "Something about the approved catalog"
       },
       {
         "id": "forum",
@@ -74,7 +75,8 @@
         "correct": false,
         "reply": "I didn't download anything. Please don't aim this at a problem I don't have.",
         "line_id": "diagnose_forum",
-        "stress": 8
+        "stress": 8,
+        "vague": "Something they installed themselves"
       }
     ]
   },
@@ -137,5 +139,141 @@
     "patience": 26,
     "drain": 0.7,
     "snap_stress": 8
-  }
+  },
+  "phone": "555-0148",
+  "profile": {
+    "title": "Product designer",
+    "site": "Floor 2, design pit",
+    "account": "dpark"
+  },
+  "vip": false,
+  "patience": {
+    "max": 110,
+    "drain": 0.45,
+    "hold_mult": 2.0,
+    "slow_after": 18,
+    "slow_mult": 1.65,
+    "irrelevant_hit": 12,
+    "snap_stress": 6,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": true,
+        "answer": "Design laptop, Windows. I have not downloaded anything.",
+        "line_id": "q_device",
+        "clue": "Windows laptop. Nothing extra downloaded.",
+        "patience_cost": 0
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "There is no error. Software Center shows the suite as available, and I stopped there.",
+        "line_id": "q_error",
+        "clue": "Catalog already lists the suite. No failed installer.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "The approval landed this morning. I called before clicking anything else.",
+        "line_id": "q_when",
+        "clue": "Fresh approval. No side install yet.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "Only the license approval. I did not run a forum build.",
+        "line_id": "q_changed",
+        "clue": "No unofficial installer. Use the catalog.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": false,
+        "answer": "Just me. The rest of design is already on the suite.",
+        "line_id": "q_others",
+        "clue": "",
+        "patience_cost": 12
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "Still on the line. I haven't clicked anything new."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Checking whether you need the license number again."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'll hang up and wait for Software Center if we've stalled."
+    }
+  ]
 }

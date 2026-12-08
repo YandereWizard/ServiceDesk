@@ -1,4 +1,4 @@
-# Playtest notes — Monday shift
+# Playtest notes — Monday and Tuesday
 
 ## What to click
 
@@ -8,16 +8,19 @@
    - **Accept** → the caller's opener plays (`ring_intro`) and you type a greeting.
    - **Decline** → stress. Decline twice and the queue forces pickup.
 4. **Greet** — type something like `Hi, how can I help?` A hello without an offer to help is a lower greeting score. Rudeness is worse.
-5. **Name check** — type the name on the ticket (`Morgan Ellery` on the first call). Case and a trailing period don't matter. Two misses and you continue unverified.
-6. **Diagnose** — the left panel is the KB. The second window mirrors it. Pick the cause the SOP names.
-7. **Resolve** — click the steps **in order**. **Escalate** is the right close only when the SOP says so (Harper's outage). On the other calls, escalating is a bail-out and the grade says so.
-8. **Close** — the sentence you pick is the tone score.
-9. Read the grade. It lists greeting, verification, fix, speed, and tone. **Next call** until **End of day**.
-10. The payday screen shows base + bonuses, the bank, and how many Mondays like this one stand between you and $3M.
+5. **Name check** — the portrait is a question mark and the issue is hidden. Type the name (`Morgan Ellery` on the first call). Case, punctuation, and a one-letter slip still match. Two misses and you continue unverified, with vague causes.
+6. **Intake** — ask three relevant questions. The left panel fills in. A useless question costs patience. Then the real causes unlock.
+7. **Diagnose** — pick the cause the SOP names.
+8. **Resolve** — click the steps **in order**. **Escalate** is the right close only when the SOP says so (Harper's outage, Sloane's fileshare). On the other calls, escalating is a bail-out and the grade says so.
+9. **Close** — the sentence you pick is most of the tone score. Patience left is the rest.
+10. Read the grade (greeting, verification, intake, fix, speed, tone). **Next** starts a 15-second break. **Ready** skips it. The last call goes to payday.
+11. The payday screen shows base + bonuses, the bank, and how many shifts like this one stand between you and $3M. Clock out. The next Clock In is Tuesday.
 
-**Hold**, any time before the close: sort the side-queue card into Spam / To-do / Escalate. Right answers take a little stress off. The call clock still runs. Patience is shorter for angry callers. If it hits zero they snap back and stress jumps.
+**Hold**, any time before the close: hold music starts and you sort the side-queue card into Spam / To-do / Escalate. Right answers take a little stress off. The call clock still runs. The patience bar drains faster on hold. At zero the caller hangs up (a D, plus stress).
 
-**Death:** stack wrong answers on Riley or Harper, or just eat the overtime. At 100 you get the death screen. **Restart this morning** replays Monday from clock-in. Completed days stay in the bank (`user://career.cfg`). A death does not.
+**Death:** stack wrong answers, or eat the overtime. At 100 you get the death screen. **Restart this morning** replays the current day from clock-in. Completed days and the day index stay in `user://career.cfg`. A death does not bank that morning.
+
+**Voice:** hold **V** to talk into the focused step. Without a Vosk or whisper.cpp model the line stays empty and you type. See the README.
 
 Optional AV (right rail) is unchanged: camera and mic never block the keyboard.
 

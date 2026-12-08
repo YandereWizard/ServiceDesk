@@ -113,6 +113,14 @@ def collect_lines(call: dict) -> list[tuple[str, str]]:
     if hold.get("line_id") and hold.get("text"):
         out.append((str(hold["line_id"]), str(hold["text"])))
 
+    for question in (call.get("intake") or {}).get("questions") or []:
+        if isinstance(question, dict) and question.get("line_id") and question.get("answer"):
+            out.append((str(question["line_id"]), str(question["answer"])))
+
+    for beat in call.get("impatience") or []:
+        if isinstance(beat, dict) and beat.get("line_id") and beat.get("text"):
+            out.append((str(beat["line_id"]), str(beat["text"])))
+
     return out
 
 

@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "fileshare_sloane",
+  "call_type": "fileshare",
+  "title": "Not The Building",
+  "ticket_id": "NW-21088",
+  "caller_name": "Sloane Ibarra",
+  "caller_id": "sloane_ibarra",
+  "department": "Regional",
+  "subject": "File share down, mail and VPN still up",
+  "difficulty": "hard",
+  "target_seconds": 70,
+  "personality": "angry",
+  "mood": "sharp",
+  "voice": "AI",
+  "voice_dir": "angry/fileshare",
+  "stress_passive": 0.16,
+  "overtime_stress": 0.55,
+  "sop": {
+    "kb_id": "NW-KB-INC-04",
+    "title": "File share only — dead NIC",
+    "lines": [
+      "Mail up and VPN up means it is not the Monday building outage.",
+      "Root cause to pick: file server failed onto a dead NIC.",
+      "Then, in order:",
+      "1. Confirm mail and VPN still work.",
+      "2. Fail the server back to the live NIC.",
+      "3. Open the share once."
+    ],
+    "warn": "Escalate as SEV-2 is the trap. That was the right close yesterday. It is the wrong close today."
+  },
+  "grade_roast": {
+    "S": "Lead: You de-escalated a manager. HR would like a word, the good kind.",
+    "A": "Lead: Firm and correct. Nobody got reimaged. Growth.",
+    "B": "Lead: Fixed, but QA could hear your soul leave.",
+    "C": "Lead: The ticket is shut. The relationship is on a PIP.",
+    "D": "Lead: They're on with your manager now. Good luck."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Half this wing cannot open the file share. Mail sends. VPN stays up. If you call this a building outage I will call it back.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "Wrong name. I'm Sloane. The share is what's down.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Sloane Ibarra. Good. Now don't escalate the whole building.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 14
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Hello. Good. Listen to which thing is actually down.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "Start over, or transfer me to someone who can tell mail from a file server.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "Mail and VPN work. The file share timed out after the server failed onto a dead NIC. A building-wide bridge is the trap.",
+    "choices": [
+      {
+        "id": "failover",
+        "text": "The file server failed over onto a dead NIC. Fail it back. This is not a building outage.",
+        "vague": "One server, not the whole floor",
+        "correct": true,
+        "reply": "The dead interface. Yes. I can see it in red. Mail never left. Don't page the bridge.",
+        "line_id": "diagnose_failover",
+        "stress": 0
+      },
+      {
+        "id": "building",
+        "text": "Building-wide outage. Escalate SEV-2 and reimage the caller's laptop.",
+        "vague": "Everything is down",
+        "correct": false,
+        "reply": "Mail just sent. You will not reimage me and you will not page the building.",
+        "line_id": "diagnose_building",
+        "stress": 14
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "The KB close is the NIC failback. Escalating SEV-2 is the Monday outage habit, and it is wrong here.",
+    "steps": [
+      {
+        "id": "scope",
+        "text": "Confirm mail and VPN are up, so this is not a floor-wide incident."
+      },
+      {
+        "id": "nic",
+        "text": "Fail the file server back to the live NIC."
+      },
+      {
+        "id": "open",
+        "text": "Have Sloane open the share once before you close."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "The folder opened. Leave the bridge alone.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate as SEV-2",
+    "correct": false,
+    "reply": "I said not the building. Mail works. Undo that page if you already sent it.",
+    "line_id": "escalate",
+    "stress": 12
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Fine. Note that mail never died, so the next agent doesn't repeat this.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. Update the ticket. The wing is already behind.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "We're done. Don't call it an outage in the notes.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "I can hear hold music and a dead share. One of those is your problem to fix.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0255",
+  "profile": {
+    "title": "Regional director",
+    "site": "South wing",
+    "account": "sibarra"
+  },
+  "vip": false,
+  "patience": {
+    "max": 66,
+    "drain": 0.694,
+    "hold_mult": 2.35,
+    "slow_after": 11,
+    "slow_mult": 1.9,
+    "irrelevant_hit": 18,
+    "snap_stress": 14,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "Asking about the laptop is how this call gets longer. That is not what failed.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "The share times out. Mail sends. VPN stays up. This is not the building.",
+        "line_id": "q_error",
+        "clue": "Share down. Mail and VPN up. Not a full outage.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "Ten minutes ago. Printing still works. Only the file share died.",
+        "line_id": "q_when",
+        "clue": "Recent, and limited to the file share.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "The storage page shows the file server failed over to the dead NIC. I can see the red interface.",
+        "line_id": "q_changed",
+        "clue": "File server is on the failed NIC after a failover.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "Half this wing cannot open the share. They can all still send mail.",
+        "line_id": "q_others",
+        "clue": "Many people, one service. Do not call a building-wide SEV-2.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "Mail works. The share does not. I have told you this."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Half the wing is waiting on a folder."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "Hanging up. Do not put this on a building bridge or I will undo it."
+    }
+  ]
+}

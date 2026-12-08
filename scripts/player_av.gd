@@ -1,7 +1,7 @@
 extends Node
 class_name PlayerAV
 ## Opt-in webcam + mic scaffolding. Never blocks play if devices are missing.
-## Name-check STT is a stub: push-to-talk records locally; typed entry always works.
+## Push-to-talk records locally. SpeechToText fills the line when a model is installed. Typing always works.
 
 signal camera_status_changed(active: bool, message: String)
 signal mic_status_changed(active: bool, message: String)
@@ -10,6 +10,7 @@ signal recording_changed(is_recording: bool)
 
 const MIC_BUS := "Record"
 const EXPECTED_NAME_SOFT_MATCH := true
+const _Speech = preload("res://scripts/speech_to_text.gd")
 
 var camera_opt_in: bool = false
 var mic_opt_in: bool = false
@@ -156,11 +157,13 @@ func _ensure_record_bus() -> void:
 
 
 func start_push_to_talk() -> void:
-	if not mic_opt_in or _recording:
+	if _recording:
 		return
 	if _record_effect == null:
 		_ensure_record_bus()
 	_ensure_input_enabled()
+	_apply_selected_device()
+	mic_opt_in = true
 	_recording = true
 	_recorded_buffer = null
 	if not _mic_player.playing:
@@ -194,26 +197,32 @@ func _ensure_input_enabled() -> void:
 			ProjectSettings.set_setting("audio/driver/enable_input", true)
 
 
-## v1 STT stub: no cloud/Whisper yet. Soft-match is not available from audio —
-## emit empty transcript and tell the HUD to keep typed entry.
-## Next PR: Whisper.cpp / Web Speech / cloud STT when Phillip adds keys/plugins.
+func _apply_selected_device() -> void:
+	var wanted := str(UserSettings.input_device)
+	if wanted == "":
+		return
+	AudioServer.input_device = wanted
+
+
+## Records locally, then asks SpeechToText. A missing model returns empty text.
+## The HUD never blocks on this — the line edit stays editable.
 func _finish_name_from_recording() -> void:
 	var frames := 0
 	if _recorded_buffer:
 		frames = _recorded_buffer.get_data().size()
 	if frames <= 0:
-		mic_status_changed.emit(mic_opt_in, "No audio captured — type the name")
+		mic_status_changed.emit(mic_opt_in, "No audio captured — type it instead")
 		mic_transcript_ready.emit("")
 		return
-
-	# Practical v1: we captured PCM successfully. Without an STT backend we cannot
-	# invent the name — surface a clear status and leave the LineEdit as source of truth.
-	mic_status_changed.emit(
-		true,
-		"Heard %d bytes (STT stub) — type name to confirm" % frames
-	)
-	# Hook for future STT: compare against _expected_name after transcription.
-	mic_transcript_ready.emit("")
+	var heard: Dictionary = _Speech.transcribe(_recorded_buffer)
+	var text := str(heard.get("text", "")).strip_edges()
+	var detail := str(heard.get("detail", ""))
+	if text == "":
+		mic_status_changed.emit(true, detail)
+		mic_transcript_ready.emit("")
+		return
+	mic_status_changed.emit(true, "Heard: %s" % text)
+	mic_transcript_ready.emit(text)
 
 
 func shutdown() -> void:

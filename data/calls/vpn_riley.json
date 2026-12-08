@@ -66,7 +66,8 @@
         "correct": true,
         "reply": "Old profile. Sure. Somebody imaged this laptop like it was 2019. Typical.",
         "line_id": "diagnose_profile",
-        "stress": 0
+        "stress": 0,
+        "vague": "Something about the VPN profile"
       },
       {
         "id": "password",
@@ -74,7 +75,8 @@
         "correct": false,
         "reply": "It is not my password. I am logged into everything else. Do not make me reset it.",
         "line_id": "diagnose_password",
-        "stress": 15
+        "stress": 15,
+        "vague": "Something about their password"
       }
     ]
   },
@@ -137,5 +139,141 @@
     "patience": 14,
     "drain": 1.3,
     "snap_stress": 16
-  }
+  },
+  "phone": "555-0160",
+  "profile": {
+    "title": "Customer success manager",
+    "site": "Floor 2, CS",
+    "account": "rcho"
+  },
+  "vip": false,
+  "patience": {
+    "max": 80,
+    "drain": 0.62,
+    "hold_mult": 2.35,
+    "slow_after": 11,
+    "slow_mult": 1.9,
+    "irrelevant_hit": 16,
+    "snap_stress": 12,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": true,
+        "answer": "Laptop. Hotel Wi-Fi. The portal loads. Do not ask me to reboot the hotel.",
+        "line_id": "q_device",
+        "clue": "Portal loads. The path is up. The VPN profile is the suspect.",
+        "patience_cost": 0
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "It kicks me out when I open the customer folder. There is no password error. I am in a live meeting.",
+        "line_id": "q_error",
+        "clue": "Drop happens on the share, with no password error.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "The second I joined this meeting. The profile on this image is not the one my ticket names.",
+        "line_id": "q_when",
+        "clue": "Profile on the machine does not match the ticket.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "This laptop was imaged from an old build. I did not ask for that. Fix the profile.",
+        "line_id": "q_changed",
+        "clue": "Old image. Stale VPN profile, not a new password.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": false,
+        "answer": "No. The customer can hear me sighing. They are not on our VPN.",
+        "line_id": "q_others",
+        "clue": "",
+        "patience_cost": 12
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "I am in a meeting. Silence is not a troubleshooting step."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Pick a fix or transfer me. The customer is waiting."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'm hanging up. I'll tell them support went quiet."
+    }
+  ]
 }

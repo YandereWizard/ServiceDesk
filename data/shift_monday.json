@@ -19,5 +19,6 @@
     "res://data/calls/software_devon.json",
     "res://data/calls/outage_quinn.json"
   ],
-  "bench_note": "Authored variants not in Monday's queue. Add their paths to calls to put them on the headset."
+  "bench_note": "Authored variants not in Monday's queue. Add their paths to calls to put them on the headset.",
+  "caller_id_percent": 0
 }

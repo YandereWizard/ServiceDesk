@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "id": "printer_ines",
+  "call_type": "printer",
+  "title": "Blank Pages",
+  "ticket_id": "NW-21028",
+  "caller_name": "Ines Moreau",
+  "caller_id": "ines_moreau",
+  "department": "Finance",
+  "subject": "FIN-2F prints blank after the tray refill",
+  "difficulty": "hard",
+  "target_seconds": 80,
+  "personality": "calm",
+  "mood": "precise",
+  "voice": "AI",
+  "voice_dir": "calm/printer_blank",
+  "stress_passive": 0.05,
+  "overtime_stress": 0.34,
+  "sop": {
+    "kb_id": "NW-KB-PRN-06",
+    "title": "Blank pages after a tray refill",
+    "lines": [
+      "A moving queue plus blank paper is a stock mismatch, not a dead device.",
+      "Root cause to pick: tray 2 media does not match the driver.",
+      "Then, in order:",
+      "1. Set the tray to the paper that is actually in it.",
+      "2. Clear the mismatch warning.",
+      "3. Print a one-page test that has ink on it."
+    ],
+    "warn": "A hardware replace does not fix a driver that still asks for labels."
+  },
+  "grade_roast": {
+    "S": "Lead: Clean ticket. The caller sounded like a person at the end. Rare.",
+    "A": "Lead: Solid close. QA would sign this without a meeting.",
+    "B": "Lead: It got fixed. The path there was a little scenic.",
+    "C": "Lead: Closed, with notes. Several notes.",
+    "D": "Lead: We survived. The runbook did not."
+  },
+  "ring": {
+    "caption": "*ring ring* — Floor 2 inbound",
+    "intro": "Hello. Finance printer FIN-2F is awake and printing blank pages. The queue is moving, which is new, and useless.",
+    "line_id": "ring_intro"
+  },
+  "name_check": {
+    "hint": "They said a name. Type it. The directory will not fill it in for you.",
+    "wrong_reply": "That's a different person. The controller is Ines.",
+    "wrong_line_id": "name_wrong",
+    "correct_reply": "Yes. Ines Moreau. Tray two is the one wasting paper.",
+    "correct_line_id": "name_correct",
+    "max_attempts": 2,
+    "stress_wrong": 11
+  },
+  "greet": {
+    "hint": "Type your greeting. QA scores a hello plus an offer to help.",
+    "ack_good": "Thank you. That's the greeting I was hoping for.",
+    "ack_good_line_id": "greet_ack",
+    "ack_bad": "We can be short with the printer. Not with each other.",
+    "ack_bad_line_id": "greet_bad"
+  },
+  "diagnose": {
+    "prompt": "Pages feed, and they come out blank, after a tray refill. The KB wants the paper mapping, not a hardware swap.",
+    "choices": [
+      {
+        "id": "paper",
+        "text": "Driver still expects labels in tray 2. The tray was refilled with plain letter.",
+        "vague": "Something about the paper or the tray",
+        "correct": true,
+        "reply": "The driver wants labels. The tray has letter. That's the blank page. Thank you.",
+        "line_id": "diagnose_paper",
+        "stress": 0
+      },
+      {
+        "id": "hardware",
+        "text": "The printer is failing. Put in a facilities replace and stop using it.",
+        "vague": "The printer hardware is dying",
+        "correct": false,
+        "reply": "It picks up paper and prints nothing. Replacing the whole unit is a big guess.",
+        "line_id": "diagnose_hardware",
+        "stress": 10
+      }
+    ]
+  },
+  "resolve": {
+    "prompt": "Follow the KB in order. A replace request leaves the driver wrong.",
+    "steps": [
+      {
+        "id": "tray",
+        "text": "Set tray 2 to plain letter, matching what facilities loaded."
+      },
+      {
+        "id": "driver",
+        "text": "Clear the mismatch warning on FIN-2F and apply the driver default."
+      },
+      {
+        "id": "test",
+        "text": "Print a one-page test with ink on it while Ines watches."
+      }
+    ],
+    "wrong_order_stress": 10,
+    "success_reply": "A real page. With words. I'll tell facilities which tray is letter.",
+    "success_line_id": "resolve_success"
+  },
+  "escalate": {
+    "label": "Escalate a hardware replace",
+    "correct": false,
+    "reply": "A new printer with the same driver will still look for labels. I'd rather not.",
+    "line_id": "escalate",
+    "stress": 8
+  },
+  "close": {
+    "prompt": "Close the call. The sentence you pick is your tone score.",
+    "choices": [
+      {
+        "id": "pro",
+        "text": "Glad you're set. I'll note the steps on the ticket so you don't have to repeat them.",
+        "tone": 100,
+        "reply": "Appreciated. I'll note the tray on our side too.",
+        "line_id": "close_ack"
+      },
+      {
+        "id": "brief",
+        "text": "You're good to go. Ping the queue if it acts up again.",
+        "tone": 82,
+        "reply": "Good. We'll run the invoices.",
+        "line_id": "close_mid"
+      },
+      {
+        "id": "curt",
+        "text": "It's done. I have to take the next call.",
+        "tone": 34,
+        "reply": "All right. I have a close to get back to.",
+        "line_id": "close_curt"
+      }
+    ]
+  },
+  "hold": {
+    "line_id": "hold_warn",
+    "text": "Hold is fine for a minute. Blank pages are not a reason to linger.",
+    "patience": 18,
+    "drain": 1.0,
+    "snap_stress": 10
+  },
+  "phone": "555-0214",
+  "profile": {
+    "title": "Controller",
+    "site": "Floor 2, finance",
+    "account": "imoreau"
+  },
+  "vip": false,
+  "patience": {
+    "max": 90,
+    "drain": 0.504,
+    "hold_mult": 2.0,
+    "slow_after": 18,
+    "slow_mult": 1.65,
+    "irrelevant_hit": 14,
+    "snap_stress": 8,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": true,
+        "answer": "Windows laptop, queue FIN-2F. The printer wakes up. Pages come out blank.",
+        "line_id": "q_device",
+        "clue": "Right queue. Hardware wakes. Output is blank, not stuck.",
+        "patience_cost": 0
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "No jam light. A tray mismatch warning flashes, then a blank page.",
+        "line_id": "q_error",
+        "clue": "Tray mismatch warning, then blank paper. Not a mechanical jam.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "After facilities refilled the trays this morning.",
+        "line_id": "q_when",
+        "clue": "Began right after the trays were refilled.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "Tray 2 was labels yesterday. Today it is plain letter, and the driver still asks for labels.",
+        "line_id": "q_changed",
+        "clue": "Paper in the tray changed. The driver still expects the old stock.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": false,
+        "answer": "I didn't take a poll. I called about the pages I'm holding.",
+        "line_id": "q_others",
+        "clue": "",
+        "patience_cost": 12
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "Blank pages are still coming out, if that helps the timeline."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Still here. Tray two is still confused."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'll hang up and stop the printer myself."
+    }
+  ]
+}

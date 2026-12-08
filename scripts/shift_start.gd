@@ -13,6 +13,7 @@ const MUTED := Color("9aadb8")
 const TICKET_BG := Color("161e28")
 
 const _Art = preload("res://scripts/art_library.gd")
+const _CallData = preload("res://scripts/call_data.gd")
 
 var _settings: CanvasLayer
 
@@ -49,7 +50,7 @@ func _build_ui() -> void:
 
 	var gear := Button.new()
 	gear.text = "Settings"
-	gear.tooltip_text = "Second window / dual display (Esc)"
+	gear.tooltip_text = "Audio, microphone, push-to-talk, second window (Esc)"
 	gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	gear.offset_left = -120.0
 	gear.offset_top = 16.0
@@ -141,15 +142,23 @@ func _build_ui() -> void:
 	start_btn.pressed.connect(func() -> void: shift_started.emit())
 	center.add_child(start_btn)
 
+	var upcoming: Dictionary = _CallData.read_json(GameState.shift_file())
+	var day_name := str(upcoming.get("label", "Monday"))
+	var call_count := 0
+	var queued: Variant = upcoming.get("calls", [])
+	if typeof(queued) == TYPE_ARRAY:
+		call_count = (queued as Array).size()
 	var note := Label.new()
-	note.text = "Monday · 8 calls · password, printer, VPN, software, outage"
+	note.text = "%s · %d calls" % [day_name, call_count]
+	if GameState.shift_is_repeat():
+		note.text += " · the written schedule repeats from here"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.add_theme_font_size_override("font_size", 14)
 	note.add_theme_color_override("font_color", AMBER)
 	center.add_child(note)
 
 	var dual := Label.new()
-	dual.text = "Settings → Second window mirrors the KB. Hold plays there when it's open."
+	dual.text = "Settings (Esc): mic, volumes, push-to-talk. Hold V to talk. Typing always works."
 	dual.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dual.add_theme_font_size_override("font_size", 12)
 	dual.add_theme_color_override("font_color", MUTED)

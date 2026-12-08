@@ -66,7 +66,8 @@
         "correct": true,
         "reply": "The VPN profile. I did clone it from a laptop we retired. That might be the whole story.",
         "line_id": "diagnose_profile",
-        "stress": 0
+        "stress": 0,
+        "vague": "Something about the VPN profile"
       },
       {
         "id": "password",
@@ -74,7 +75,8 @@
         "correct": false,
         "reply": "I can sign into the portal in a browser. It's specifically the tunnel that dies.",
         "line_id": "diagnose_password",
-        "stress": 8
+        "stress": 8,
+        "vague": "Something about their password"
       }
     ]
   },
@@ -137,5 +139,141 @@
     "patience": 26,
     "drain": 0.7,
     "snap_stress": 8
-  }
+  },
+  "phone": "555-0133",
+  "profile": {
+    "title": "Field engineer",
+    "site": "Remote, East",
+    "account": "anguyen"
+  },
+  "vip": false,
+  "patience": {
+    "max": 110,
+    "drain": 0.45,
+    "hold_mult": 2.0,
+    "slow_after": 18,
+    "slow_mult": 1.65,
+    "irrelevant_hit": 12,
+    "snap_stress": 6,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": true,
+        "answer": "Company laptop on home Wi-Fi. The browser opens the portal. The VPN is the thing that drops.",
+        "line_id": "q_device",
+        "clue": "Browser reaches the portal, so the password and the link are fine.",
+        "patience_cost": 0
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "It connects, then dies the moment I open the shared drive. No password prompt.",
+        "line_id": "q_error",
+        "clue": "Drops when the share opens. Not a password challenge.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "Since I started today. The profile name looks older than the one on my ticket.",
+        "line_id": "q_when",
+        "clue": "Old-looking profile name. Failed from the first share open today.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "IT reimaged a teammate last week and I copied their VPN shortcut. That may have been optimistic.",
+        "line_id": "q_changed",
+        "clue": "Profile was copied from another machine. Likely stale.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": false,
+        "answer": "Just me. The rest of the field team is on the share.",
+        "line_id": "q_others",
+        "clue": "",
+        "patience_cost": 12
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "No rush beyond the share being unreachable."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "Still on the line. The drive letter is still spinning."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'll hang up and hotspot from my phone if this goes on."
+    }
+  ]
 }

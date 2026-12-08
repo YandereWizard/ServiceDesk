@@ -66,7 +66,8 @@
         "correct": true,
         "reply": "So the forum installer is the problem, not the license. I was afraid of that.",
         "line_id": "diagnose_catalog",
-        "stress": 0
+        "stress": 0,
+        "vague": "Something about the approved catalog"
       },
       {
         "id": "forum",
@@ -74,7 +75,8 @@
         "correct": false,
         "reply": "My manager already approved the real license. The ticket says so. The forum thing was extra.",
         "line_id": "diagnose_forum",
-        "stress": 11
+        "stress": 11,
+        "vague": "Something they installed themselves"
       }
     ]
   },
@@ -137,5 +139,141 @@
     "patience": 18,
     "drain": 1.0,
     "snap_stress": 12
-  }
+  },
+  "phone": "555-0144",
+  "profile": {
+    "title": "Product designer",
+    "site": "Floor 2, design pit",
+    "account": "cbrooks"
+  },
+  "vip": false,
+  "patience": {
+    "max": 96,
+    "drain": 0.55,
+    "hold_mult": 2.15,
+    "slow_after": 14,
+    "slow_mult": 1.8,
+    "irrelevant_hit": 14,
+    "snap_stress": 9,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": true,
+        "answer": "My design laptop. Windows. I already tried the installer twice.",
+        "line_id": "q_device",
+        "clue": "One Windows design laptop.",
+        "patience_cost": 0
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "The forum installer opened, then SmartScreen yelled, and the real app still isn't in the Start menu.",
+        "line_id": "q_error",
+        "clue": "An outside installer ran. The approved app is not installed.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "This morning, after the license ticket was approved and I got impatient.",
+        "line_id": "q_when",
+        "clue": "License is already approved. The failure is how it was installed.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "I downloaded a build from a forum because Software Center was slow. I can delete it. Probably.",
+        "line_id": "q_changed",
+        "clue": "Forum package is on the machine. Catalog copy was never pushed.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": false,
+        "answer": "No. Just me. Please don't make this a whole-team thing.",
+        "line_id": "q_others",
+        "clue": "",
+        "patience_cost": 12
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "Hello? I can uninstall the forum thing if you just say so."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "I'm still here. The Start menu is still empty."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "I'm hanging up before I download a second forum build."
+    }
+  ]
 }

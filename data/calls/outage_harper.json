@@ -65,7 +65,8 @@
         "correct": true,
         "reply": "Yes. Building-wide. I checked with two other managers before I called. This is not my PC.",
         "line_id": "diagnose_outage",
-        "stress": 0
+        "stress": 0,
+        "vague": "More than one system, more than one person"
       },
       {
         "id": "reimage",
@@ -73,7 +74,8 @@
         "correct": false,
         "reply": "You will not reimage my machine in the middle of a floor outage. Absolutely not.",
         "line_id": "diagnose_reimage",
-        "stress": 16
+        "stress": 16,
+        "vague": "Just this one computer"
       }
     ]
   },
@@ -139,5 +141,141 @@
     "patience": 12,
     "drain": 1.55,
     "snap_stress": 16
-  }
+  },
+  "phone": "555-0177",
+  "profile": {
+    "title": "Floor manager",
+    "site": "Floor 2, ops desk",
+    "account": "hquinn"
+  },
+  "vip": false,
+  "patience": {
+    "max": 80,
+    "drain": 0.62,
+    "hold_mult": 2.35,
+    "slow_after": 11,
+    "slow_mult": 1.9,
+    "irrelevant_hit": 16,
+    "snap_stress": 12,
+    "hangup": true
+  },
+  "intake": {
+    "need": 3,
+    "questions": [
+      {
+        "id": "device",
+        "prompt": "What device are you on?",
+        "keywords": [
+          "device",
+          "computer",
+          "laptop",
+          "phone",
+          "pc",
+          "machine",
+          "desktop",
+          "handset"
+        ],
+        "relevant": false,
+        "answer": "Stop asking about my laptop. If you reimage one machine you will waste the only minutes we have.",
+        "line_id": "q_device",
+        "clue": "",
+        "patience_cost": 12
+      },
+      {
+        "id": "error",
+        "prompt": "What error do you see?",
+        "keywords": [
+          "error",
+          "message",
+          "code",
+          "screen",
+          "say",
+          "says",
+          "see",
+          "flash",
+          "prompt"
+        ],
+        "relevant": true,
+        "answer": "Mail will not send, the VPN dies, the share times out, and the badge app spins. No single error code.",
+        "line_id": "q_error",
+        "clue": "Mail, VPN, share, and badge apps failed together.",
+        "patience_cost": 0
+      },
+      {
+        "id": "when",
+        "prompt": "When did it start?",
+        "keywords": [
+          "when",
+          "start",
+          "started",
+          "began",
+          "since",
+          "long",
+          "ago",
+          "morning"
+        ],
+        "relevant": true,
+        "answer": "About twenty minutes ago, all of it, at the same time.",
+        "line_id": "q_when",
+        "clue": "Simultaneous start. Not a slow one-PC failure.",
+        "patience_cost": 0
+      },
+      {
+        "id": "changed",
+        "prompt": "Has anything changed recently?",
+        "keywords": [
+          "change",
+          "changed",
+          "recent",
+          "recently",
+          "update",
+          "new",
+          "install",
+          "installed"
+        ],
+        "relevant": true,
+        "answer": "Nothing on my side. I did not install, update, or reboot anything.",
+        "line_id": "q_changed",
+        "clue": "No local change before the outage.",
+        "patience_cost": 0
+      },
+      {
+        "id": "others",
+        "prompt": "Is anyone else affected?",
+        "keywords": [
+          "anyone",
+          "else",
+          "others",
+          "everybody",
+          "everyone",
+          "team",
+          "floor",
+          "affected",
+          "people"
+        ],
+        "relevant": true,
+        "answer": "Yes. Two other managers on this floor. This is not one computer.",
+        "line_id": "q_others",
+        "clue": "More than one person. Treat it as an incident, not a reimage.",
+        "patience_cost": 0
+      }
+    ]
+  },
+  "impatience": [
+    {
+      "at": 0.62,
+      "line_id": "impatient_1",
+      "text": "The floor is still down while this line is quiet."
+    },
+    {
+      "at": 0.38,
+      "line_id": "impatient_2",
+      "text": "I don't sit in silence during an incident."
+    },
+    {
+      "at": 0.16,
+      "line_id": "impatient_3",
+      "text": "Hanging up. I will call your lead from the hallway."
+    }
+  ]
 }
