@@ -495,13 +495,22 @@ func _test_stt() -> int:
 	if clip.find("stt_last.wav") < 0 or clip.begins_with("/tmp"):
 		push_error("speech clip must stay under user://, got %s" % clip)
 		return 1
-	var status: Dictionary = SpeechToText.describe(true)
-	if not bool(status.get("python", false)):
-		push_error("this machine should find a Python interpreter")
+	if SpeechToText.preferred_backend("Windows") != "windows":
+		push_error("Windows should use built-in speech")
 		return 1
+	if SpeechToText.preferred_backend("Linux") == "windows":
+		push_error("Linux should not claim the Windows recognizer")
+		return 1
+	var status: Dictionary = SpeechToText.describe(true)
 	var line := str(status.get("line", ""))
-	if line.find("Python found") < 0 or line.find("Model") < 0:
-		push_error("voice status line missing: %s" % line)
+	if line.find("\n") >= 0 or line.find("Python not found") >= 0 or line.find("Model not found") >= 0:
+		push_error("voice status should be one friendly line, got %s" % line)
+		return 1
+	if OS.get_name() == "Windows" and line != "Built-in speech: ready":
+		push_error("Windows voice status should say built-in speech is ready, got %s" % line)
+		return 1
+	if OS.get_name() != "Windows" and line.find("Windows") < 0:
+		push_error("voice status should mention Windows speech, got %s" % line)
 		return 1
 	return 0
 
@@ -974,10 +983,32 @@ func _test_ptt_and_name_repeat() -> int:
 		push_error("ring player should be playing while the call is incoming")
 		_drop(desk)
 		return 1
-	if ring.stream is AudioStreamWAV and (ring.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED:
-		push_error("ring stream does not loop")
-		_drop(desk)
-		return 1
+	if ring.stream is AudioStreamWAV:
+		var wav := ring.stream as AudioStreamWAV
+		if wav.loop_mode == AudioStreamWAV.LOOP_DISABLED or wav.loop_end <= 0 or wav.data.is_empty():
+			push_error("ring loop is empty (mode %s end %d bytes %d)" % [wav.loop_mode, wav.loop_end, wav.data.size()])
+			_drop(desk)
+			return 1
+	var ringtone = load("res://scripts/ringtone.gd")
+	for tone_id in ["softphone", "desk", "classic"]:
+		var tone: AudioStreamWAV = ringtone.make(tone_id)
+		if tone == null or tone.data.is_empty() or tone.loop_end <= 0 or tone.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			push_error("ringtone %s did not synthesize a loop" % tone_id)
+			_drop(desk)
+			return 1
+		var peak := 0
+		var data := tone.data
+		var i := 0
+		while i + 1 < data.size():
+			var sample := int(data[i]) | (int(data[i + 1]) << 8)
+			if sample >= 32768:
+				sample -= 65536
+			peak = maxi(peak, absi(sample))
+			i += 400
+		if peak < 1000:
+			push_error("ringtone %s is too quiet (peak %d)" % [tone_id, peak])
+			_drop(desk)
+			return 1
 	if ring.bus != "Ring" and ring.bus != "SFX":
 		push_error("ring player bus is %s" % ring.bus)
 		_drop(desk)
@@ -1016,8 +1047,8 @@ func _test_ptt_and_name_repeat() -> int:
 		push_error("holding push-to-talk typed into the greeting box: %s" % desk._greet_edit.text)
 		_drop(desk)
 		return 1
-	if desk._you_label == null or desk._you_label.text != "mic transcription unavailable":
-		push_error("a missing speech model should say mic transcription unavailable")
+	if desk._you_label == null or desk._you_label.text != "You can type this line.":
+		push_error("a missing speech backend should say you can type, got %s" % ("" if desk._you_label == null else desk._you_label.text))
 		_drop(desk)
 		return 1
 	if desk._av != null and desk._av.is_recording():

@@ -45,39 +45,29 @@ static func launch_spec(os_name: String, program: String, args: PackedStringArra
 	return {"program": program, "args": args}
 
 
+static func preferred_backend(os_name: String = "") -> String:
+	var name := os_name if os_name != "" else OS.get_name()
+	if name == "Windows":
+		return "windows"
+	return "python"
+
+
 static func describe(force: bool = false) -> Dictionary:
 	if force:
 		_resolved_key = ""
 		_resolved = {}
-	var found := _resolve()
-	if not bool(found.get("ok", false)):
+	if preferred_backend() == "windows":
 		return {
 			"python": false,
-			"model": false,
-			"backend": "",
-			"line": "Python not found. Model not found. Typing still works.",
+			"model": true,
+			"backend": "windows",
+			"line": "Built-in speech: ready",
 		}
-	var helper := _helper_path()
-	var args := _lead_args(found)
-	args.append(helper)
-	args.append("--status")
-	var ran := _execute(str(found.get("program", "")), args)
-	var fields := _status_fields(ran.get("output", []))
-	var vosk: bool = str(fields.get("vosk_import", "")) == "yes" and str(fields.get("vosk_model", "")) == "found"
-	var whisper: bool = str(fields.get("whisper_bin", "")) == "found" and str(fields.get("whisper_model", "")) == "found"
-	var backend := ""
-	if vosk:
-		backend = "Vosk"
-	elif whisper:
-		backend = "whisper.cpp"
-	var model: bool = backend != ""
-	var py_line := "Python found (%s)." % str(found.get("label", "python"))
-	var model_line := ("Model found (%s)." % backend) if model else "Model not found."
 	return {
-		"python": true,
-		"model": model,
-		"backend": backend,
-		"line": "%s %s Typing still works." % [py_line, model_line],
+		"python": false,
+		"model": false,
+		"backend": "",
+		"line": "Built-in speech runs on Windows. You can type instead.",
 	}
 
 

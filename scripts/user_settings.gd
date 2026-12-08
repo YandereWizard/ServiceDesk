@@ -23,6 +23,8 @@ var monitor_prompted: bool = false
 var screen_chosen: bool = false
 var master_volume: float = 1.0
 var ring_volume: float = 0.8
+## softphone, desk, or classic. See scripts/ringtone.gd.
+var ringtone_id: String = "softphone"
 var music_volume: float = 0.55
 var voice_volume: float = 1.0
 var sfx_volume: float = 0.9
@@ -75,6 +77,7 @@ func load_from_disk() -> void:
 	var minigame_raw: Variant = cfg.get_value(AUDIO, "minigames", 0.8)
 	master_volume = _stored_volume(master_raw, 1.0)
 	ring_volume = _stored_volume(ring_raw, 0.8)
+	ringtone_id = _clean_ringtone(str(cfg.get_value(AUDIO, "ringtone", "softphone")))
 	music_volume = _stored_volume(music_raw, 0.55)
 	voice_volume = _stored_volume(voice_raw, 1.0)
 	sfx_volume = _stored_volume(sfx_raw, 0.9)
@@ -118,6 +121,7 @@ func save_to_disk() -> void:
 	cfg.set_value(SECTION, "screen_chosen", screen_chosen)
 	cfg.set_value(AUDIO, "master", master_volume)
 	cfg.set_value(AUDIO, "ring", ring_volume)
+	cfg.set_value(AUDIO, "ringtone", ringtone_id)
 	cfg.set_value(AUDIO, "music", music_volume)
 	cfg.set_value(AUDIO, "voice", voice_volume)
 	cfg.set_value(AUDIO, "sfx", sfx_volume)
@@ -210,6 +214,17 @@ func set_volume(which: String, linear: float, persist: bool = true) -> void:
 		save_to_disk()
 	else:
 		apply_audio()
+		settings_changed.emit()
+
+
+func set_ringtone(id: String, persist: bool = true) -> void:
+	var cleaned := _clean_ringtone(id)
+	if ringtone_id == cleaned:
+		return
+	ringtone_id = cleaned
+	if persist:
+		save_to_disk()
+	else:
 		settings_changed.emit()
 
 
@@ -416,6 +431,12 @@ func _stored_volume(raw: Variant, fallback: float) -> float:
 
 func _volume_was_repaired(raw: Variant, cleaned: float) -> bool:
 	return absf(float(raw) - cleaned) > 0.001
+
+
+func _clean_ringtone(id: String) -> String:
+	if id == "desk" or id == "classic":
+		return id
+	return "softphone"
 
 
 func _clamp_volumes() -> void:

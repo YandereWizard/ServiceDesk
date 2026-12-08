@@ -30,7 +30,7 @@ The old title was **Clock In — Start Shift**. It showed the bank and the $3,00
 
 **Death:** stack wrong answers, or eat the overtime. At 100 you get the death screen. **Restart this morning** replays the current day from clock-in. Completed days and the day index stay in `user://career.cfg`. A death does not bank that morning.
 
-**Voice:** hold **V** to talk into the focused step. Without a Vosk or whisper.cpp model the line stays empty and you type. See the README.
+**Voice:** on Windows, hold **V**. Speech is built in. Settings says **Built-in speech: ready**. **Test microphone** shows the words, and **Test voice** speaks a caller line. **Test ringtone** plays the softphone chime. Elsewhere, type the line, or install the optional Python model in the README.
 
 Optional AV (right rail) is unchanged: camera and mic never block the keyboard.
 
@@ -114,7 +114,7 @@ Requires `display/window/subwindows/embed_subwindows=false` (already set) so two
 | Item | Status |
 |------|--------|
 | Quality VO (replace espeak stand-ins) | Drop files from `data/voice/manifest.json` → `file` |
-| Real speech-to-text for name check | Stub only (PTT records; typed fallback required) |
+| Real speech-to-text for name check | Windows uses built-in System.Speech. Other systems type, or use the optional Python model. |
 | Whisper / cloud STT | Needs a plugin or an API key policy |
 | Mic/camera OS permissions | Player must allow when opting in; game continues if denied |
 | Days after Monday | Bench variants are data-only; the queue is one Monday |

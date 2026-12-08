@@ -2219,7 +2219,7 @@ func _on_mic_unavailable() -> void:
 	_stt_hinted = true
 	if _you_label == null or _you_bubble == null:
 		return
-	_you_label.text = "mic transcription unavailable"
+	_you_label.text = "You can type this line."
 	_you_bubble.visible = true
 
 

@@ -41,23 +41,23 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _recording or _live == null or not _live.active or _capture_dead:
 		return
-	_capture_wait += delta
-	if _capture_wait < 0.2 or _record_effect == null:
-		return
 	_live.pump(delta)
 	if _live.unavailable:
 		mic_unavailable.emit()
 		_capture_dead = true
 		return
-	var wav: AudioStreamWAV = _record_effect.get_recording()
-	if wav == null:
-		_capture_dead = true
-		return
-	var mono := _mono_pcm(wav)
-	if mono.size() > _sent_pcm:
-		var chunk := mono.slice(_sent_pcm)
-		if _live.send_pcm(chunk, int(wav.mix_rate)):
-			_sent_pcm = mono.size()
+	if bool(_live.call("wants_pcm")):
+		_capture_wait += delta
+		if _capture_wait >= 0.2 and _record_effect != null and DisplayServer.get_name() != "headless":
+			var wav: AudioStreamWAV = _record_effect.get_recording()
+			if wav == null:
+				_capture_dead = true
+				return
+			var mono := _mono_pcm(wav)
+			if mono.size() > _sent_pcm:
+				var chunk := mono.slice(_sent_pcm)
+				if _live.send_pcm(chunk, int(wav.mix_rate)):
+					_sent_pcm = mono.size()
 	var partial := str(_live.take_partial())
 	if partial != "":
 		partial_heard.emit(partial)
@@ -221,10 +221,14 @@ func stop_push_to_talk() -> void:
 	if _record_effect:
 		_record_effect.set_recording_active(false)
 		# Headless has no capture buffer. get_recording() logs an engine error when it is empty.
-		if DisplayServer.get_name() == "headless":
-			_recorded_buffer = null
-		else:
+		# Windows speech is text lines, so that path does not pull a PCM buffer either.
+		var pull := DisplayServer.get_name() != "headless"
+		if _live != null and _live.has_method("wants_pcm") and not bool(_live.call("wants_pcm")):
+			pull = false
+		if pull:
 			_recorded_buffer = _record_effect.get_recording()
+		else:
+			_recorded_buffer = null
 	if _mic_player and _mic_player.playing:
 		_mic_player.stop()
 	var heard := ""
