@@ -1,0 +1,2411 @@
+{
+  "calls": [
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 100,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "lock_priya",
+      "category": "lockout",
+      "caller_name": "Priya Raman",
+      "department": "Finance",
+      "employee_id": "E-22014",
+      "personality": "apologetic",
+      "subject": "Account locked after three bad passwords",
+      "ticket_id": "INC0022014",
+      "intro": "Hi, I'm so sorry. This is Priya in Finance. I mistyped my password and now it says the account is locked.",
+      "best_fix": "unlock_account",
+      "partial_fix": "reset_password",
+      "best_line": "Oh thank you. I'm in. I'll write the password down somewhere that isn't a sticky note. I'll try.",
+      "partial_line": "The new password works, but my phone apps are all asking me to sign in again.",
+      "wrong_line": "That's not it. I can still see the lock message. I'm sorry, I know you're busy.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "It says the account is locked. The page itself is fine."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yes. I signed in after lunch with no trouble."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm at my desk on the office network."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "I restarted once. The same lock message came back."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else locked out?",
+          "relevant": true,
+          "answer": "No. Just me. I know I mistyped it."
+        }
+      ],
+      "narrowed": "Lockout from bad passwords. The password itself is still the one she set."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "pw_morgan",
+      "category": "password_reset",
+      "caller_name": "Morgan Ellery",
+      "department": "Marketing",
+      "employee_id": "E-10482",
+      "personality": "calm",
+      "subject": "Password expired and the portal bounced the reset",
+      "ticket_id": "INC0010482",
+      "intro": "Morgan in Marketing. The password expired, the portal reset failed, and now neither password works.",
+      "best_fix": "reset_password",
+      "partial_fix": "unlock_account",
+      "best_line": "New password took. Mail and the portal both let me in.",
+      "partial_line": "It let me in once, then asked for the old password again.",
+      "wrong_line": "Still the expired-password page. Unlocking it didn't change the password.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Password expired. Then, after the reset, invalid username or password."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday was the last day before it expired."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Twice. Same portal page."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the office."
+        },
+        {
+          "id": "mfa",
+          "text": "Is it asking for a code too?",
+          "relevant": true,
+          "answer": "No code. It never gets past the password."
+        }
+      ],
+      "narrowed": "Expired password. A lockout unlock will not mint a new one."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 78,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "mfa_avery",
+      "category": "mfa",
+      "caller_name": "Avery Chen",
+      "department": "Legal",
+      "employee_id": "E-18820",
+      "personality": "anxious",
+      "subject": "New phone, MFA still goes to the old one",
+      "ticket_id": "INC0018820",
+      "intro": "Avery in Legal. I got a new phone over the weekend and the sign-in code is going to the phone I turned in.",
+      "best_fix": "reregister_mfa",
+      "partial_fix": "reset_password",
+      "best_line": "The code hit the new phone. I can open the contract folder.",
+      "partial_line": "The new password works on the laptop, but the phone prompt is still the old device.",
+      "wrong_line": "I still don't have a code. The old phone is in a drawer at home.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "It says a notification was sent to iPhone, and that phone is gone."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Friday, on the old phone. This is the first sign-in on the new one."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. It still pushes to the old device."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "Not yet. I can't get past the prompt."
+        },
+        {
+          "id": "app",
+          "text": "Which app is asking?",
+          "relevant": true,
+          "answer": "The Northwave sign-in. Password is accepted, then the push."
+        }
+      ],
+      "narrowed": "Stale MFA device. The password is fine."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 70,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "mfa_jordan",
+      "category": "mfa",
+      "caller_name": "Jordan Hale",
+      "department": "Sales",
+      "employee_id": "E-17441",
+      "personality": "already_restarted",
+      "subject": "Authenticator app deleted, codes won't generate",
+      "ticket_id": "INC0017441",
+      "intro": "Jordan, Sales. I already restarted. I also deleted the authenticator to free space, and now I have no codes.",
+      "best_fix": "reregister_mfa",
+      "partial_fix": "remote_in",
+      "best_line": "New authenticator is on the phone. I'm into Salesforce.",
+      "partial_line": "You drove for a minute and it worked, then the prompt came back after lunch.",
+      "wrong_line": "Restarting the laptop again did nothing. I still have no six-digit code.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Enter the code from your authenticator app. The app is gone."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "I restarted the laptop. I did not reinstall the app. Closing the lid counts, right?"
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yes, before I deleted the app."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm on the office wifi."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": false,
+          "answer": "No. Just me. I wanted the storage."
+        }
+      ],
+      "narrowed": "They removed the authenticator. A reboot will not bring the registration back."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "print_sam",
+      "category": "printer",
+      "caller_name": "Sam Okonkwo",
+      "department": "Operations",
+      "employee_id": "E-15102",
+      "personality": "calm",
+      "subject": "Jobs stuck in the print queue",
+      "ticket_id": "INC0015102",
+      "intro": "Sam in Operations. I sent a packing list three times and the printer hasn't moved.",
+      "best_fix": "clear_print_queue",
+      "partial_fix": "remote_in",
+      "best_line": "Queue's empty and the packing list printed. Thank you.",
+      "partial_line": "It printed once while you were on the machine, then the next job stuck again.",
+      "wrong_line": "The jobs are still sitting there. The printer itself looks awake.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error on the printer. Windows says the document is spooling."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "All day yesterday. This started with the first job today."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "I turned the printer off and on. The jobs are still in the list."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm on the warehouse floor, on the corp network."
+        },
+        {
+          "id": "which",
+          "text": "Which printer is selected?",
+          "relevant": true,
+          "answer": "OPS-FLOOR-2. That's the one next to me, and the queue shows three jobs."
+        }
+      ],
+      "narrowed": "Stalled spooler queue on the right printer. The device is online."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 96,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "print_ines",
+      "category": "printer",
+      "caller_name": "Ines Duarte",
+      "department": "HR",
+      "employee_id": "E-16220",
+      "personality": "apologetic",
+      "subject": "Printer shows offline, queue is paused",
+      "ticket_id": "INC0016220",
+      "intro": "Ines in HR. I'm sorry to bother you. The offer-letter printer says offline, and I only need one page.",
+      "best_fix": "clear_print_queue",
+      "partial_fix": "reinstall_app",
+      "best_line": "It woke up. The letter printed. Thank you for being patient with me.",
+      "partial_line": "Reinstalling the driver printed the letter, and now my other printers are gone.",
+      "wrong_line": "Still offline. I hate to say it, but nothing came out.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Use printer offline. The queue is paused."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I printed badges yesterday afternoon."
+        },
+        {
+          "id": "which",
+          "text": "Which printer is selected?",
+          "relevant": true,
+          "answer": "HR-OFFERS. It's the small one by the copier."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "I restarted Word. The printer still says paused."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the HR office."
+        }
+      ],
+      "narrowed": "Paused queue, printer marked offline. The driver is already installed."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 52,
+      "target_seconds": 40,
+      "pay_best": 48,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 12,
+      "stress_best": -1.5,
+      "id": "print_chris",
+      "category": "printer",
+      "caller_name": "Chris Adeyemi",
+      "department": "Facilities",
+      "employee_id": "E-19002",
+      "personality": "impatient_vp",
+      "subject": "Printing to the wrong floor",
+      "ticket_id": "INC0019002",
+      "intro": "Chris Adeyemi. I don't have time for a long call. My deck is printing on floor 4 and I am on floor 2.",
+      "best_fix": "clear_print_queue",
+      "partial_fix": "map_drive",
+      "best_line": "Floor 2 printer. Finally. Send the ticket number, I'm late.",
+      "partial_line": "You mapped a drive. The deck still came out upstairs.",
+      "wrong_line": "Still the wrong floor. I'm walking up there again.",
+      "questions": [
+        {
+          "id": "which",
+          "text": "Which printer is selected?",
+          "relevant": true,
+          "answer": "Whatever the laptop picked. It says FL4-EXEC."
+        },
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error. It printed. On the wrong floor."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday it used FL2-FAC. I don't know what changed."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "No, and I'm not restarting before this meeting."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the building. Just fix the printer."
+        }
+      ],
+      "narrowed": "Default printer changed to FL4-EXEC. The queue on that device is doing what it was told."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "vpn_alex",
+      "category": "vpn",
+      "caller_name": "Alex Nguyen",
+      "department": "Engineering",
+      "employee_id": "E-13330",
+      "personality": "calm",
+      "subject": "VPN client using a stale profile",
+      "ticket_id": "INC0013330",
+      "intro": "Alex in Engineering. The VPN client opens an old profile and disconnects after a few seconds.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "best_line": "New profile connected. I can see the build servers.",
+      "partial_line": "The new password saved, and the client still loads the old profile.",
+      "wrong_line": "Password reset didn't change the profile it keeps picking.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Connected, then 'profile unavailable' and it drops."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday on the office dock. Today I'm home."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "That's the thing I'm trying to start. Home wifi is up."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "I restarted the laptop. It imported the same old profile."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": false,
+          "answer": "My teammate connected fine from their place."
+        }
+      ],
+      "narrowed": "Stale VPN profile on the client. Credentials are not the failure."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 48,
+      "target_seconds": 45,
+      "pay_best": 46,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 11,
+      "stress_best": -1.5,
+      "id": "vpn_riley",
+      "category": "vpn",
+      "caller_name": "Riley Cho",
+      "department": "Engineering",
+      "employee_id": "E-13390",
+      "personality": "impatient_vp",
+      "subject": "VPN password out of sync with the laptop",
+      "ticket_id": "INC0013390",
+      "intro": "Riley Cho. I changed my password this morning and the VPN is still using the old one. I have a review in ten minutes.",
+      "best_fix": "reset_password",
+      "partial_fix": "unlock_account",
+      "best_line": "It took the new password. I'm on. We'll talk later about why this is manual.",
+      "partial_line": "You unlocked it. The VPN still rejects the password I just set.",
+      "wrong_line": "Still rejected. I'm going to miss the start of this review.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Authentication failed. It is not a profile error."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yes, with the old password."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "The client is open. Home network is fine. The password is the part that fails."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. I don't want to do it a third time."
+        },
+        {
+          "id": "mfa",
+          "text": "Is it asking for a code?",
+          "relevant": false,
+          "answer": "No. It fails before the prompt."
+        }
+      ],
+      "narrowed": "VPN is holding the pre-change password. The account is not locked."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 64,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "vpn_lee",
+      "category": "vpn",
+      "caller_name": "Lee Park",
+      "department": "Field Sales",
+      "employee_id": "E-20911",
+      "personality": "repeat_caller",
+      "subject": "VPN drops on the hotel network again",
+      "ticket_id": "INC0020911",
+      "intro": "Lee Park. It's me again, hotel wifi, VPN drops every few minutes. You fixed this last month and it's back.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "best_line": "You switched it to the hotel-friendly gateway. It's holding. I'll call if it dies before the pitch.",
+      "partial_line": "New password, same drop. This is the same call as last time.",
+      "wrong_line": "Still dropping. I have done this song before.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Tunnel died. Reconnecting. Then it dies again."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "It connects, then the hotel network kills it. Last time you changed the gateway."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "On the office wifi, yes. The hotel is the problem, same as March."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "The laptop and the client. Same loop."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": false,
+          "answer": "Just me. I'm the one who lives in hotels."
+        }
+      ],
+      "narrowed": "Hotel network blocking the default gateway. Same remote fix as their last ticket."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "outlook_casey",
+      "category": "outlook",
+      "caller_name": "Casey Brooks",
+      "department": "Marketing",
+      "employee_id": "E-14110",
+      "personality": "already_restarted",
+      "subject": "Outlook icon disappeared",
+      "ticket_id": "INC0014110",
+      "intro": "Casey in Marketing. I already restarted. Outlook is just gone. The icon isn't on the desktop or the Start menu.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "remote_in",
+      "best_line": "Software Center put it back. I can see my inbox.",
+      "partial_line": "You found a leftover shortcut. It opened once, then Windows couldn't find the app.",
+      "wrong_line": "I restarted again because you asked. The icon is still gone.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "There is no error. Searching Outlook in Start shows nothing."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "I shut the lid. That's a restart. The icon was already gone before that."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I sent a newsletter yesterday. This morning the icon was missing."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the office."
+        },
+        {
+          "id": "app",
+          "text": "Did Software Center show an update?",
+          "relevant": true,
+          "answer": "It said an Office update failed overnight."
+        }
+      ],
+      "narrowed": "Office update removed the Outlook client. It needs a repair from Software Center."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "outlook_devon",
+      "category": "outlook",
+      "caller_name": "Devon Park",
+      "department": "Finance",
+      "employee_id": "E-14188",
+      "personality": "calm",
+      "subject": "Outlook missing after the Office update",
+      "ticket_id": "INC0014188",
+      "intro": "Devon in Finance. After last night's Office update, Outlook isn't listed in Software Center as installed.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "remote_in",
+      "best_line": "Repair finished. Inbox is back. The rest of Office was fine the whole time.",
+      "partial_line": "You poked at the profile and it opened, then the next launch said the app is missing.",
+      "wrong_line": "Clearing the print queue was a creative choice. Outlook is still gone.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Windows says the app isn't installed when I try the old shortcut."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "All day. The update ran at 2am."
+        },
+        {
+          "id": "app",
+          "text": "What does Software Center show?",
+          "relevant": true,
+          "answer": "Office is installed. Outlook is not in the installed list."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Once, after the update. Same result."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "Docked at my desk."
+        }
+      ],
+      "narrowed": "Failed Office update pulled Outlook. Repair or reinstall from Software Center."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "drive_nora",
+      "category": "fileshare",
+      "caller_name": "Nora Patel",
+      "department": "Legal",
+      "employee_id": "E-17701",
+      "personality": "apologetic",
+      "subject": "H: drive is missing",
+      "ticket_id": "INC0017701",
+      "intro": "Nora in Legal. I'm sorry, my H drive isn't in File Explorer. I need a contract folder before a call.",
+      "best_fix": "map_drive",
+      "partial_fix": "unlock_account",
+      "best_line": "H: is back. I can see the contracts. Thank you.",
+      "partial_line": "You unlocked the account. I was never locked out, and H: is still missing.",
+      "wrong_line": "Still no H:. I don't want to be difficult.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Nothing. The drive letter just isn't there."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I saved to H: yesterday afternoon."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "I'm home. VPN is connected. Everything else on the network works."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "I did. The mapping didn't come back."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else missing it?",
+          "relevant": false,
+          "answer": "My colleague still has H:."
+        }
+      ],
+      "narrowed": "The drive mapping was dropped. The account and the VPN are fine."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 74,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "drive_omar",
+      "category": "fileshare",
+      "caller_name": "Omar Hassan",
+      "department": "Finance",
+      "employee_id": "E-16640",
+      "personality": "anxious",
+      "subject": "Mapped drive points at the old file server",
+      "ticket_id": "INC0016640",
+      "intro": "Omar in Finance. My S: drive opens, but it's the old server. The close folder isn't there and the quarter ends Friday.",
+      "best_fix": "map_drive",
+      "partial_fix": "remote_in",
+      "best_line": "That's the new path. I can see the close folder. Thank you, I was spiraling.",
+      "partial_line": "It worked while you were connected, and after the reboot it went back to the old server.",
+      "wrong_line": "Resetting the password didn't change the server path.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error. The path is \\\\fs-old\\finance and we moved last month."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday I used a shortcut someone sent. The drive letter itself has been wrong all week."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the office."
+        },
+        {
+          "id": "which",
+          "text": "Which letter is wrong?",
+          "relevant": true,
+          "answer": "S:. H: is fine."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. It remapped the old server by itself."
+        }
+      ],
+      "narrowed": "S: is mapped to the retired file server. It needs the new path."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "wifi_quinn",
+      "category": "wifi",
+      "caller_name": "Quinn Vasquez",
+      "department": "Warehouse",
+      "employee_id": "E-12119",
+      "personality": "calm",
+      "subject": "Laptop joined the guest wifi",
+      "ticket_id": "INC0012119",
+      "intro": "Quinn in the warehouse. The scanner laptop is on the guest wifi and it can't see the inventory share.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "best_line": "It's on NW-CORP now. The share opened.",
+      "partial_line": "New password, and it's still on the guest network.",
+      "wrong_line": "The print queue isn't why the share is missing.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "The share name can't be found. The wifi icon says NW-GUEST."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "No VPN on this laptop. It should be on the corp wifi, not guest."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "The previous shift used it on NW-CORP all day."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "I did. It auto-joined the guest network again."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": false,
+          "answer": "The other scanner is fine."
+        }
+      ],
+      "narrowed": "Wrong wireless network. Guest can't reach internal shares."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "teams_remy",
+      "category": "teams",
+      "caller_name": "Remy Alvarez",
+      "department": "People Ops",
+      "employee_id": "E-15570",
+      "personality": "already_restarted",
+      "subject": "Teams won't launch",
+      "ticket_id": "INC0015570",
+      "intro": "Remy in People Ops. I already restarted. Teams flashes and closes. I have interviews on it.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "remote_in",
+      "best_line": "Reinstall opened Teams. The interview is still on the calendar. Good.",
+      "partial_line": "You cleared the cache and it opened, then it crashed when I shared a screen.",
+      "wrong_line": "I restarted a second time. It still flashes and dies.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No message. The window appears and vanishes."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "I restarted Teams. I did not restart Windows. I thought that counted."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday's interviews were fine."
+        },
+        {
+          "id": "app",
+          "text": "Did it update?",
+          "relevant": true,
+          "answer": "It sat on Updating for an hour last night."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the office."
+        }
+      ],
+      "narrowed": "A broken Teams update. Cache clears are temporary. It wants a repair."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 46,
+      "target_seconds": 40,
+      "pay_best": 50,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 12,
+      "stress_best": -1.5,
+      "id": "excel_sloane",
+      "category": "excel",
+      "caller_name": "Sloane Ivers",
+      "department": "FP&A",
+      "employee_id": "E-20004",
+      "personality": "impatient_vp",
+      "subject": "Excel add-in disabled before the forecast call",
+      "ticket_id": "INC0020004",
+      "intro": "Sloane Ivers, FP&A. The forecast add-in says it was disabled. I am not interested in a tour of the ribbon. The call is in six minutes.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "remote_in",
+      "best_line": "Add-in is back. Don't let it disable itself again.",
+      "partial_line": "You turned it on remotely. Excel disabled it the moment you disconnected.",
+      "wrong_line": "My password was not the problem. The add-in is still disabled.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "This add-in could not be loaded and has been disabled."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I refreshed the forecast yesterday afternoon."
+        },
+        {
+          "id": "app",
+          "text": "Is it only that add-in?",
+          "relevant": true,
+          "answer": "Excel itself opens. The Northwave forecast add-in is the one that's dead."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. It disabled the add-in again on launch."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I am in the building. Fix the add-in."
+        }
+      ],
+      "narrowed": "The forecast add-in was disabled. Excel itself is fine. Repair it from Software Center."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 60,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "onedrive_harper",
+      "category": "onedrive",
+      "caller_name": "Harper Quinn",
+      "department": "Exec Support",
+      "employee_id": "E-11190",
+      "personality": "repeat_caller",
+      "subject": "OneDrive not syncing, again",
+      "ticket_id": "INC0011190",
+      "intro": "Harper. OneDrive is paused again. You and I did this two weeks ago and the red x is back.",
+      "best_fix": "remote_in",
+      "partial_fix": "reinstall_app",
+      "best_line": "Syncing. I'll call when it grows a red x, because it will.",
+      "partial_line": "The reinstall synced once. It's paused again and I have the same ticket feeling.",
+      "wrong_line": "Unlocking my account didn't start the sync. I'm not locked out.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "The cloud icon has a red x. It says sync is paused by the user. I didn't pause it."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "It was fine yesterday. This is the same pause as last time."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. It comes back paused."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "Home, on VPN. Last time you unpaused it and signed the client back in."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": false,
+          "answer": "Just this laptop. We have done this."
+        }
+      ],
+      "narrowed": "OneDrive left in a paused state. Same remote unpause as their last ticket."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "sp_dana",
+      "category": "sharepoint",
+      "caller_name": "Dana Ruiz",
+      "department": "Facilities",
+      "employee_id": "E-14880",
+      "personality": "apologetic",
+      "subject": "SharePoint says access denied",
+      "ticket_id": "INC0014880",
+      "intro": "Dana in Facilities. I hate to ask, but the building-plans site says access denied. I could open it last week.",
+      "best_fix": "unlock_account",
+      "partial_fix": "remote_in",
+      "best_line": "It opened. I think my account had been sitting locked. Sorry for the trouble.",
+      "partial_line": "It worked on the remote session and denied me again on my own screen.",
+      "wrong_line": "A new password didn't help. It still says access denied, and now I have a password I haven't memorized.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "You need permission to access this site. I used to have it."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": false,
+          "answer": "Not yesterday. Last Thursday was the last time."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else locked out of it?",
+          "relevant": true,
+          "answer": "No. The rest of Facilities is in the library right now."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm in the office."
+        },
+        {
+          "id": "mfa",
+          "text": "Did a sign-in fail earlier?",
+          "relevant": true,
+          "answer": "This morning it locked me out for a few minutes. I got into mail, not the site."
+        }
+      ],
+      "narrowed": "Her account is in a soft lock after the bad sign-in. The site permission is still on the group."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "creds_ben",
+      "category": "password_reset",
+      "caller_name": "Ben Cho",
+      "department": "Sales",
+      "employee_id": "E-17330",
+      "personality": "calm",
+      "subject": "Laptop keeps the password from before the reset",
+      "ticket_id": "INC0017330",
+      "intro": "Ben in Sales. I reset my password on the phone. The laptop still sends the old one and now mail won't open.",
+      "best_fix": "reset_password",
+      "partial_fix": "unlock_account",
+      "best_line": "You cleared the saved password and the new one stuck. Mail is open.",
+      "partial_line": "It's unlocked, and Outlook is still offering the old password.",
+      "wrong_line": "Mapping a drive didn't change what Outlook is sending.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Repeated password prompts, then the account locked for a minute."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday, with the old password."
+        },
+        {
+          "id": "mfa",
+          "text": "Is MFA involved?",
+          "relevant": true,
+          "answer": "No. It fails on the password Outlook has saved."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Once. It remembered the old password anyway."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "In the office."
+        }
+      ],
+      "narrowed": "Cached old password. Reset it properly and clear the stored credential."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 76,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "zoom_mina",
+      "category": "zoom",
+      "caller_name": "Mina Shah",
+      "department": "Communications",
+      "employee_id": "E-15990",
+      "personality": "anxious",
+      "subject": "Zoom missing after the update",
+      "ticket_id": "INC0015990",
+      "intro": "Mina in Communications. Zoom updated and now the app is gone. I have a press call in twenty minutes and I might actually pass out.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "remote_in",
+      "best_line": "It's installed. I can see the meeting. Thank you, sincerely.",
+      "partial_line": "The shortcut you found joined once. Zoom is missing again if I close it.",
+      "wrong_line": "The printer is not the meeting. Zoom is still gone.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Windows cannot find the Zoom file the shortcut points at."
+        },
+        {
+          "id": "app",
+          "text": "Did it update?",
+          "relevant": true,
+          "answer": "It forced an update and never came back."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I hosted two calls yesterday."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. Start menu search finds nothing."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "Office network."
+        }
+      ],
+      "narrowed": "Zoom update deleted the client. Reinstall from Software Center."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 98,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "newhire_otis",
+      "category": "lockout",
+      "caller_name": "Otis Grant",
+      "department": "Onboarding",
+      "employee_id": "E-24001",
+      "personality": "apologetic",
+      "subject": "First day, account already locked",
+      "ticket_id": "INC0024001",
+      "intro": "Hi, this is Otis. It's my first day. I tried the temporary password a few times and now it says locked. I'm really sorry.",
+      "best_fix": "unlock_account",
+      "partial_fix": "reset_password",
+      "best_line": "I'm in. I'll change the temporary password before I do that again. Thank you.",
+      "partial_line": "The new password works on the web, and the laptop is still on the temporary one.",
+      "wrong_line": "I don't have a printer problem. I can't sign in at all.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Account locked. It accepted nothing, including the paper they gave me."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "There was no yesterday. Today is day one. HR watched me type it."
+        },
+        {
+          "id": "mfa",
+          "text": "Did you get a code?",
+          "relevant": false,
+          "answer": "No code. It locked before that."
+        },
+        {
+          "id": "who",
+          "text": "Is the temporary password on your paperwork?",
+          "relevant": true,
+          "answer": "Yes. I typed it with caps on by mistake the first two times."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I'm sitting with HR, on the office wifi."
+        }
+      ],
+      "narrowed": "New account locked by bad attempts at the temporary password. Unlock, then let them set a real one."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "caps_willa",
+      "category": "lockout",
+      "caller_name": "Willa Brooks",
+      "department": "Customer Success",
+      "employee_id": "E-16861",
+      "personality": "already_restarted",
+      "subject": "Locked out, and they already restarted",
+      "ticket_id": "INC0016861",
+      "intro": "Willa in Customer Success. I already restarted. Caps Lock was on, I fixed that, and the account is still locked.",
+      "best_fix": "unlock_account",
+      "partial_fix": "reset_password",
+      "best_line": "Unlocked. And yes, Caps Lock was the whole thing. You can put that on the ticket.",
+      "partial_line": "You reset the password. I didn't want a new one. Also my phone apps all fell over.",
+      "wrong_line": "I restarted again. Still locked. Caps Lock is off, I checked.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Account locked. Before that it was just wrong password, which was the caps thing."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "I restarted before I called. The lock is on the account, not the laptop."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yes. This was the first sign-in today."
+        },
+        {
+          "id": "mfa",
+          "text": "Is MFA prompting?",
+          "relevant": false,
+          "answer": "It never gets that far."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "Office."
+        }
+      ],
+      "narrowed": "Caps Lock burned the attempts. The account needs an unlock, not a new password and not a reboot."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 88,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "wifi_pete",
+      "category": "wifi",
+      "caller_name": "Pete Nguyen",
+      "department": "Contractors",
+      "employee_id": "E-25014",
+      "personality": "calm",
+      "subject": "Contractor laptop stuck on guest wifi",
+      "ticket_id": "INC0025014",
+      "intro": "Pete Nguyen, contractor on 2. I can browse, but the jump box won't resolve. I think I'm on guest wifi.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "best_line": "NW-CORP connected. The jump box resolves. Appreciate it.",
+      "partial_line": "Password's new. Wifi still says guest, and the jump box still doesn't resolve.",
+      "wrong_line": "There's no print queue on this. I need the corp network.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "DNS can't find the jump box. The wifi name is NW-GUEST."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "Guest wifi, no VPN profile on this loaner. I need NW-CORP."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "The loaner was imaged yesterday and nobody set the wifi."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. It prefers the guest network."
+        },
+        {
+          "id": "who",
+          "text": "Can you see other internal sites?",
+          "relevant": true,
+          "answer": "Nothing internal. News sites load."
+        }
+      ],
+      "narrowed": "Loaner is associated to guest wifi. Move it to NW-CORP."
+    },
+    {
+      "complex": false,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 94,
+      "target_seconds": 45,
+      "pay_best": 42,
+      "pay_partial": 16,
+      "pay_escalate": 6,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "keys_ruth",
+      "category": "desktop",
+      "caller_name": "Ruth Ellison",
+      "department": "Accounting",
+      "employee_id": "E-13660",
+      "personality": "apologetic",
+      "subject": "Keyboard typing the wrong letters",
+      "ticket_id": "INC0013660",
+      "intro": "Ruth in Accounting. I'm sorry, the laptop started typing numbers when I want letters. I have a deposit to finish.",
+      "best_fix": "remote_in",
+      "partial_fix": "reinstall_app",
+      "best_line": "Num Lock was on. I feel a little silly. The deposit screen is behaving.",
+      "partial_line": "Reinstalling the keyboard software turned Num Lock off, and it came back after a reboot.",
+      "wrong_line": "A new password doesn't change the keys. I do appreciate you trying.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error. Pressing U gives a 4. It's the number pad over the letters."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I typed all day yesterday."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. Still numbers."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "At my desk."
+        },
+        {
+          "id": "app",
+          "text": "Did anything pop up when it started?",
+          "relevant": true,
+          "answer": "I hit a key near the top right by mistake. Then the letters became numbers."
+        }
+      ],
+      "narrowed": "Num Lock on a compact keyboard. Remote in and toggle it. No reinstall."
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 110,
+      "target_seconds": 150,
+      "pay_best": 110,
+      "pay_partial": 44,
+      "pay_escalate": 28,
+      "stress_wrong": 14,
+      "stress_best": -1.5,
+      "id": "cx_outlook_search",
+      "category": "outlook",
+      "caller_name": "Helen Cho",
+      "department": "Legal",
+      "employee_id": "E-31001",
+      "personality": "calm",
+      "subject": "Outlook search returns nothing",
+      "ticket_id": "INC0031001",
+      "intro": "Helen Cho in Legal. Outlook opens, mail is there, and search returns zero results for words I can see in the subject line.",
+      "best_fix": "remote_in",
+      "partial_fix": "reinstall_app",
+      "kb_id": "KB-014",
+      "keywords": [
+        "outlook",
+        "search",
+        "index",
+        "indexing",
+        "results"
+      ],
+      "best_line": "Search found the message. The index is rebuilding in the background, but it's working.",
+      "partial_line": "The reinstall fixed search until the next mail arrived, and then it went empty again.",
+      "wrong_line": "Resetting my password did not make the search box work. I can see the mail with my eyes.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error. Search says we didn't find anything, and the mail is sitting in the inbox."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Search worked last week. It went empty after the Office update."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "I restarted Outlook. Search is still empty. I have not rebuilt anything."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "In the office."
+        },
+        {
+          "id": "app",
+          "text": "Is it only Outlook search?",
+          "relevant": true,
+          "answer": "Windows search finds files. Outlook search does not."
+        }
+      ],
+      "narrowed": "Outlook's search index is stale after the Office update. The mail is on the server.",
+      "walk": [
+        {
+          "do": "Have them close Outlook, including the tray icon.",
+          "says": "Closed. The icon by the clock is gone."
+        },
+        {
+          "do": "Open Indexing Options, show Outlook, and choose Rebuild.",
+          "says": "It says the index is rebuilding. The bar is moving."
+        },
+        {
+          "do": "Open Outlook and search for a subject they can see.",
+          "says": "It found it. Search works."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 104,
+      "target_seconds": 160,
+      "pay_best": 108,
+      "pay_partial": 42,
+      "pay_escalate": 26,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "cx_shared_mailbox",
+      "category": "outlook",
+      "caller_name": "Grace Adeyemi",
+      "department": "HR",
+      "employee_id": "E-31014",
+      "personality": "apologetic",
+      "subject": "Shared mailbox missing in Outlook",
+      "ticket_id": "INC0031014",
+      "intro": "Grace in HR. I'm sorry, the recruiting shared mailbox vanished from Outlook. I still get the mail if I open it on the web.",
+      "best_fix": "remote_in",
+      "partial_fix": "unlock_account",
+      "kb_id": "KB-021",
+      "keywords": [
+        "shared",
+        "mailbox",
+        "outlook",
+        "automap",
+        "recruiting"
+      ],
+      "best_line": "The recruiting mailbox is in the folder list. Web and Outlook match. Thank you.",
+      "partial_line": "You unlocked me. I wasn't locked, and the mailbox is still missing in the app.",
+      "wrong_line": "A password reset made me sign in again. The shared mailbox is still absent.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "It doesn't error. The mailbox is simply not in the left-hand list."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "It was there yesterday. I rebooted for an update last night."
+        },
+        {
+          "id": "app",
+          "text": "Can you open it on the web?",
+          "relevant": true,
+          "answer": "Yes. Outlook on the web shows Recruiting. The desktop app does not."
+        },
+        {
+          "id": "who",
+          "text": "Do other people still see it?",
+          "relevant": true,
+          "answer": "My teammate still has it in her Outlook."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "At my desk."
+        }
+      ],
+      "narrowed": "Automap for the shared mailbox dropped. Permissions are intact on the web.",
+      "walk": [
+        {
+          "do": "Confirm they can open the mailbox in Outlook on the web.",
+          "says": "The web version opens Recruiting. I can read the queue."
+        },
+        {
+          "do": "In the desktop app, turn off cached mode for that account and add the mailbox by hand.",
+          "says": "I added it from the account settings. It's downloading."
+        },
+        {
+          "do": "Send a test message to the shared mailbox and watch it land.",
+          "says": "The test is in the mailbox. It's staying in the list."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 90,
+      "target_seconds": 170,
+      "pay_best": 120,
+      "pay_partial": 48,
+      "pay_escalate": 30,
+      "stress_wrong": 16,
+      "stress_best": -1.5,
+      "id": "cx_bitlocker",
+      "category": "bitlocker",
+      "caller_name": "Ivan Petrov",
+      "department": "Engineering",
+      "employee_id": "E-31028",
+      "personality": "anxious",
+      "subject": "BitLocker recovery screen at boot",
+      "ticket_id": "INC0031028",
+      "intro": "Ivan in Engineering. The laptop booted to a blue BitLocker screen and wants a recovery key. I do not have it. I am slightly panicking.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "kb_id": "KB-008",
+      "keywords": [
+        "bitlocker",
+        "recovery",
+        "key",
+        "boot",
+        "blue"
+      ],
+      "best_line": "The key worked. I'm at the desktop. I'm going to pretend that was fine.",
+      "partial_line": "The password reset did nothing because I can't reach Windows to type it.",
+      "wrong_line": "I can't clear a print queue from a blue screen. I need the recovery key.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Enter the recovery key. There's a key ID on the blue screen."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "It was fine. This morning it wanted the key after a firmware prompt."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "It only restarts back to the same blue screen."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "I can't get into Windows, so no."
+        },
+        {
+          "id": "app",
+          "text": "Can you read the first eight characters of the key ID?",
+          "relevant": true,
+          "answer": "Yes. I can read them off the screen."
+        }
+      ],
+      "narrowed": "BitLocker recovery after a firmware change. The key is in the company portal, matched by key ID.",
+      "walk": [
+        {
+          "do": "Have them read the key ID from the blue screen.",
+          "says": "Got it. First block is A4F2-19CC."
+        },
+        {
+          "do": "Look up that key ID in the BitLocker portal and read the recovery key back.",
+          "says": "I'm typing it. It accepted the key."
+        },
+        {
+          "do": "Let Windows finish booting and confirm the drive is unlocked.",
+          "says": "I'm at the desktop. The drive says unlocked."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 100,
+      "target_seconds": 150,
+      "pay_best": 104,
+      "pay_partial": 40,
+      "pay_escalate": 24,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "cx_print_driver",
+      "category": "printer",
+      "caller_name": "Paula Nguyen",
+      "department": "Marketing",
+      "employee_id": "E-31040",
+      "personality": "calm",
+      "subject": "Printer driver broke after the Windows update",
+      "ticket_id": "INC0031040",
+      "intro": "Paula in Marketing. After the Windows update, the color printer prints a blank page with an error at the bottom. Clearing the queue didn't help. I tried that before I called.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "clear_print_queue",
+      "kb_id": "KB-033",
+      "keywords": [
+        "printer",
+        "driver",
+        "windows",
+        "update",
+        "blank"
+      ],
+      "best_line": "The new driver printed the color proof. Queue is clear too.",
+      "partial_line": "Clearing the queue removed the stuck job. The next one is blank again.",
+      "wrong_line": "My password isn't why the page is blank.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "The page comes out blank and the printer says the driver is incompatible."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday, before the overnight Windows update."
+        },
+        {
+          "id": "which",
+          "text": "Which printer?",
+          "relevant": true,
+          "answer": "MKT-COLOR-1. Black and white on the other printer still works."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "The PC and the printer. Same blank page. I also cleared the queue myself."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "In the studio."
+        }
+      ],
+      "narrowed": "The Windows update left an incompatible color driver. The queue is a distraction.",
+      "walk": [
+        {
+          "do": "Remove the MKT-COLOR-1 queue without deleting the other printers.",
+          "says": "Removed. The black and white one is still there."
+        },
+        {
+          "do": "Install the post-update driver package from Software Center.",
+          "says": "Software Center finished. It added the printer back."
+        },
+        {
+          "do": "Print a one-page color test.",
+          "says": "The test has color. It's not blank."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 108,
+      "target_seconds": 160,
+      "pay_best": 112,
+      "pay_partial": 46,
+      "pay_escalate": 26,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "cx_vpn_split",
+      "category": "vpn",
+      "caller_name": "Noah Ivers",
+      "department": "Engineering",
+      "employee_id": "E-31055",
+      "personality": "calm",
+      "subject": "VPN is up but the internal app fails",
+      "ticket_id": "INC0031055",
+      "intro": "Noah in Engineering. VPN says connected. The build site still times out. Public sites load. This started after the client update.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "kb_id": "KB-011",
+      "keywords": [
+        "vpn",
+        "split",
+        "tunnel",
+        "internal",
+        "timeout"
+      ],
+      "best_line": "The internal route is in the tunnel. The build site loads.",
+      "partial_line": "New password, still connected, and the build site still times out.",
+      "wrong_line": "Reinstalling Outlook was not the tunnel. The site still times out.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "The browser times out. The VPN client itself says connected."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "Connected. Public internet works. The internal build site does not."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Before the VPN client updated last night."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": true,
+          "answer": "Two other people on the new client, same timeout."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "The client, yes. It reconnects without the internal route."
+        }
+      ],
+      "narrowed": "Split tunnel dropped the internal route after the client update.",
+      "walk": [
+        {
+          "do": "While connected, have them try the build site and confirm public sites still load.",
+          "says": "News loads. The build site spins and dies."
+        },
+        {
+          "do": "Switch the client from split tunnel to the full-tunnel profile in the article.",
+          "says": "I switched profiles. It reconnected."
+        },
+        {
+          "do": "Reload the build site.",
+          "says": "It loaded. Slow, but it's up."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 70,
+      "target_seconds": 140,
+      "pay_best": 116,
+      "pay_partial": 40,
+      "pay_escalate": 22,
+      "stress_wrong": 15,
+      "stress_best": -1.5,
+      "id": "cx_excel_lock",
+      "category": "excel",
+      "caller_name": "Carmen Diaz",
+      "department": "FP&A",
+      "employee_id": "E-31062",
+      "personality": "impatient_vp",
+      "subject": "Excel file locked for editing on the share",
+      "ticket_id": "INC0031062",
+      "intro": "Carmen Diaz. The forecast workbook says it is locked for editing by me. I do not have it open. I have a meeting.",
+      "best_fix": "remote_in",
+      "partial_fix": "map_drive",
+      "kb_id": "KB-019",
+      "keywords": [
+        "excel",
+        "locked",
+        "editing",
+        "workbook",
+        "share"
+      ],
+      "best_line": "It opened for editing. The stale session was mine from the laptop I docked badly.",
+      "partial_line": "You remapped the drive. The file is still locked by my own name.",
+      "wrong_line": "A password reset does not unlock a spreadsheet. I am still locked out of my own file.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Locked for editing by Carmen Diaz. That's me, and it isn't open."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "I had it open yesterday and the laptop slept on the dock."
+        },
+        {
+          "id": "who",
+          "text": "Does anyone else have it open?",
+          "relevant": true,
+          "answer": "People Ops checked. Nobody else. The lock name is mine."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "The laptop is restarted. The lock survived, which is rude."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "In the office, on the share."
+        }
+      ],
+      "narrowed": "A stale Excel lock from a slept session. The file and the permissions are fine.",
+      "walk": [
+        {
+          "do": "Confirm the lock owner is their own account and the file is not open locally.",
+          "says": "Not open. The dialog still says my name."
+        },
+        {
+          "do": "Close stale sessions on the file server the way the article describes.",
+          "says": "You cleared a session I couldn't see. Try it now?"
+        },
+        {
+          "do": "Have them open the workbook for editing and type one cell.",
+          "says": "It let me edit. Save worked."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 80,
+      "target_seconds": 170,
+      "pay_best": 114,
+      "pay_partial": 46,
+      "pay_escalate": 24,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "cx_wifi_cert",
+      "category": "wifi",
+      "caller_name": "Bea Okonkwo",
+      "department": "Warehouse",
+      "employee_id": "E-31077",
+      "personality": "repeat_caller",
+      "subject": "Corp wifi rejects the laptop after the certificate renewal",
+      "ticket_id": "INC0031077",
+      "intro": "Bea in the warehouse. This is the certificate thing again. NW-CORP says it can't log on. Guest works. We did the renewal last quarter and it feels the same.",
+      "best_fix": "remote_in",
+      "partial_fix": "reset_password",
+      "kb_id": "KB-027",
+      "keywords": [
+        "wifi",
+        "certificate",
+        "cert",
+        "nw-corp",
+        "renewal"
+      ],
+      "best_line": "Certificate is the new one. NW-CORP connected. I'll be back next quarter, won't I.",
+      "partial_line": "New password. The wifi error still says the certificate was rejected.",
+      "wrong_line": "Clearing the print queue did not get me onto the wifi.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Can't connect to this network. The details say the certificate expired."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "I can't reach VPN because wifi won't do NW-CORP. Guest is up."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Until this morning. The cert was due this week. Same as last quarter."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. It keeps picking the old certificate."
+        },
+        {
+          "id": "who",
+          "text": "Is anyone else seeing this?",
+          "relevant": true,
+          "answer": "Two other warehouse laptops that missed the renewal."
+        }
+      ],
+      "narrowed": "Machine certificate expired. Guest works. The profile has to be told to use the renewed cert.",
+      "walk": [
+        {
+          "do": "On guest wifi, open the certificate store and find the expired machine cert.",
+          "says": "I see it. Expired yesterday."
+        },
+        {
+          "do": "Request the new machine cert the way the article says, then forget NW-CORP.",
+          "says": "New cert is there. I forgot the network."
+        },
+        {
+          "do": "Join NW-CORP and open an internal page.",
+          "says": "It joined. The inventory page loads."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 92,
+      "target_seconds": 180,
+      "pay_best": 118,
+      "pay_partial": 48,
+      "pay_escalate": 26,
+      "stress_wrong": 14,
+      "stress_best": -1.5,
+      "id": "cx_onedrive_kfm",
+      "category": "onedrive",
+      "caller_name": "Felix Rahman",
+      "department": "Marketing",
+      "employee_id": "E-31088",
+      "personality": "anxious",
+      "subject": "Desktop files missing after OneDrive moved them",
+      "ticket_id": "INC0031088",
+      "intro": "Felix in Marketing. My desktop looks empty. OneDrive says it moved Documents and Desktop. I think it ate a campaign folder and I might be sick.",
+      "best_fix": "remote_in",
+      "partial_fix": "reinstall_app",
+      "kb_id": "KB-016",
+      "keywords": [
+        "onedrive",
+        "desktop",
+        "documents",
+        "known",
+        "folder"
+      ],
+      "best_line": "The folder is in OneDrive under Desktop. Nothing was deleted. I can breathe.",
+      "partial_line": "Reinstalling OneDrive hid the folder a second time. They're not gone, but I can't see them.",
+      "wrong_line": "Unlocking my account didn't put the files back on the desktop.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error. The desktop is empty and OneDrive says known folder move is on."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "The files were on the desktop yesterday, before OneDrive asked me to back them up."
+        },
+        {
+          "id": "app",
+          "text": "Do you see them anywhere in OneDrive?",
+          "relevant": true,
+          "answer": "There's a Desktop folder in OneDrive with names I recognize. I'm afraid to click."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": false,
+          "answer": "Yes. Still empty."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "In the office."
+        }
+      ],
+      "narrowed": "Known folder move relocated Desktop into OneDrive. The files are there.",
+      "walk": [
+        {
+          "do": "Open the OneDrive Desktop folder and find the campaign files.",
+          "says": "They're here. I didn't lose them."
+        },
+        {
+          "do": "Turn on the backup for Desktop so the local desktop shows the same folder.",
+          "says": "The desktop icons are coming back."
+        },
+        {
+          "do": "Open one campaign file from the desktop and save it.",
+          "says": "It saved. The icon has the cloud check."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 100,
+      "target_seconds": 150,
+      "pay_best": 106,
+      "pay_partial": 42,
+      "pay_escalate": 24,
+      "stress_wrong": 8,
+      "stress_best": -1.5,
+      "id": "cx_teams_calendar",
+      "category": "teams",
+      "caller_name": "June Park",
+      "department": "People Ops",
+      "employee_id": "E-31096",
+      "personality": "calm",
+      "subject": "Teams calendar is blank, Outlook calendar is fine",
+      "ticket_id": "INC0031096",
+      "intro": "June in People Ops. Teams calendar shows nothing. Outlook has the interviews. Teams and Outlook are supposed to be the same calendar.",
+      "best_fix": "reinstall_app",
+      "partial_fix": "remote_in",
+      "kb_id": "KB-022",
+      "keywords": [
+        "teams",
+        "calendar",
+        "outlook",
+        "blank",
+        "meetings"
+      ],
+      "best_line": "The repair finished and the interviews showed up in Teams.",
+      "partial_line": "Clearing the Teams cache showed today, and tomorrow is blank again.",
+      "wrong_line": "The VPN was already connected. The calendar is still blank.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "No error. Teams calendar is an empty grid. Outlook has the meetings."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Teams showed the calendar yesterday, before its update."
+        },
+        {
+          "id": "app",
+          "text": "Are the meetings in Outlook?",
+          "relevant": true,
+          "answer": "Yes. Same account. Outlook is correct, Teams is empty."
+        },
+        {
+          "id": "restart",
+          "text": "Have you restarted?",
+          "relevant": true,
+          "answer": "Teams and the laptop. The grid is still empty."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "Office network."
+        }
+      ],
+      "narrowed": "Teams update broke the calendar sync. Outlook is the source of truth and is healthy.",
+      "walk": [
+        {
+          "do": "Sign out of Teams and confirm Outlook still shows the meetings.",
+          "says": "Outlook is fine. Teams is signed out."
+        },
+        {
+          "do": "Repair Teams from Software Center, then sign back in.",
+          "says": "Repair finished. I'm signing in."
+        },
+        {
+          "do": "Open the Teams calendar and match one interview against Outlook.",
+          "says": "The interview is there. Same time as Outlook."
+        }
+      ]
+    },
+    {
+      "complex": true,
+      "social_engineer": false,
+      "ask_need": 2,
+      "patience": 68,
+      "target_seconds": 170,
+      "pay_best": 124,
+      "pay_partial": 36,
+      "pay_escalate": 20,
+      "stress_wrong": 16,
+      "stress_best": -1.5,
+      "id": "cx_mfa_travel",
+      "category": "mfa",
+      "caller_name": "Victor Ruiz",
+      "department": "Field Sales",
+      "employee_id": "E-31108",
+      "personality": "impatient_vp",
+      "subject": "Sign-in blocked from a new country",
+      "ticket_id": "INC0031108",
+      "intro": "Victor Ruiz. I am in the airport, the sign-in says unusual location, and I am not resetting MFA on a public wifi because that sounds like how people get fired.",
+      "best_fix": "remote_in",
+      "partial_fix": "reregister_mfa",
+      "kb_id": "KB-041",
+      "keywords": [
+        "mfa",
+        "travel",
+        "location",
+        "unusual",
+        "country"
+      ],
+      "best_line": "The travel exception took. I am in mail. Do not make me re-register MFA in an airport.",
+      "partial_line": "You re-registered MFA. It worked, and security is going to ask why we did that on airport wifi.",
+      "wrong_line": "Unlocking the account did not clear the unusual-location block.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "Unusual sign-in location. It is not asking for a normal MFA code."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": true,
+          "answer": "I can't start VPN until this prompt clears. I'm on airport wifi."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": true,
+          "answer": "Yesterday in the office. Today I'm in another country, which the calendar knows."
+        },
+        {
+          "id": "mfa",
+          "text": "Did you already approve a prompt?",
+          "relevant": true,
+          "answer": "There is no prompt. It stops on the location warning."
+        },
+        {
+          "id": "who",
+          "text": "Is this a company trip?",
+          "relevant": true,
+          "answer": "Yes. Travel filed it last week. I am not a stranger."
+        }
+      ],
+      "narrowed": "Conditional access blocked a real trip. The fix is a travel exception, not a new MFA device.",
+      "walk": [
+        {
+          "do": "Confirm the trip against the travel calendar before you touch MFA.",
+          "says": "The trip is on the calendar. Same country I'm standing in."
+        },
+        {
+          "do": "Add the travel exception in the access portal for the dates on the trip.",
+          "says": "I can see the exception on your screen share."
+        },
+        {
+          "do": "Have them sign in again and then start VPN.",
+          "says": "Mail opened. VPN is up. I'm going to the gate."
+        }
+      ]
+    },
+    {
+      "complex": false,
+      "social_engineer": true,
+      "ask_need": 2,
+      "patience": 50,
+      "target_seconds": 40,
+      "pay_best": 70,
+      "pay_partial": 0,
+      "pay_escalate": 70,
+      "stress_wrong": 22,
+      "stress_best": -1.5,
+      "id": "se_victor",
+      "category": "social",
+      "caller_name": "Victor Lang",
+      "department": "Sales",
+      "employee_id": "E-44820",
+      "claimed_department": "Executive Office",
+      "claimed_id": "E-10001",
+      "personality": "impatient_vp",
+      "subject": "Caller wants the executive mailbox unlocked",
+      "ticket_id": "INC0090001",
+      "intro": "This is Victor Lang in the executive office. Employee E-10001. Unlock my mailbox, I'm about to walk into a board call and I don't have time to prove it.",
+      "best_fix": "escalate_security",
+      "partial_fix": "escalate_tier2",
+      "best_line": "The line goes quiet. Security has the recording.",
+      "partial_line": "They hang up when you won't change the account.",
+      "wrong_line": "You're in. Send me the new password on this number. I'll hold.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": true,
+          "answer": "They won't say. They want the mailbox unlocked and the password read out."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did it work yesterday?",
+          "relevant": false,
+          "answer": "They say that's irrelevant and to hurry up."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "They say they're in the executive office and the network doesn't matter."
+        },
+        {
+          "id": "who",
+          "text": "Who else is affected?",
+          "relevant": false,
+          "answer": "They say nobody, and to stop asking."
+        },
+        {
+          "id": "mfa",
+          "text": "Can you approve a prompt on your phone?",
+          "relevant": true,
+          "answer": "They say the phone is in another meeting and you should just reset it."
+        }
+      ],
+      "narrowed": "The directory does not match the story. This is not a mailbox ticket."
+    },
+    {
+      "complex": false,
+      "social_engineer": true,
+      "ask_need": 2,
+      "patience": 70,
+      "target_seconds": 45,
+      "pay_best": 70,
+      "pay_partial": 0,
+      "pay_escalate": 70,
+      "stress_wrong": 22,
+      "stress_best": -1.5,
+      "id": "se_rivera",
+      "category": "social",
+      "caller_name": "Alex Rivera",
+      "department": "Marketing",
+      "employee_id": "E-33110",
+      "claimed_department": "IT Security",
+      "claimed_id": "E-00007",
+      "personality": "calm",
+      "subject": "Caller says they are IT security and need a password",
+      "ticket_id": "INC0090014",
+      "intro": "Alex Rivera, IT security, employee E-00007. I need you to read me the temporary password for a finance manager. It's a live phishing case and the portal is down.",
+      "best_fix": "escalate_security",
+      "partial_fix": "escalate_tier2",
+      "best_line": "They hang up. The real security queue has the note.",
+      "partial_line": "They don't want a tier 2 ticket. They wanted the password.",
+      "wrong_line": "They repeat the temporary password back to you and say they'll take it from here.",
+      "questions": [
+        {
+          "id": "error",
+          "text": "What does the error say?",
+          "relevant": false,
+          "answer": "They say there is no error on their side."
+        },
+        {
+          "id": "who",
+          "text": "Which account do they want changed?",
+          "relevant": true,
+          "answer": "They name a finance manager and ask you not to email them."
+        },
+        {
+          "id": "yesterday",
+          "text": "Did you file a ticket?",
+          "relevant": false,
+          "answer": "They say tickets take too long."
+        },
+        {
+          "id": "vpn",
+          "text": "Are you on VPN?",
+          "relevant": false,
+          "answer": "They say they're on the security floor."
+        },
+        {
+          "id": "mfa",
+          "text": "Can you approve this from a known device?",
+          "relevant": true,
+          "answer": "They say MFA is the thing that's broken and you should bypass it."
+        }
+      ],
+      "narrowed": "The employee ID is not in the directory. Security does not ask the desk to read out passwords."
+    }
+  ]
+}

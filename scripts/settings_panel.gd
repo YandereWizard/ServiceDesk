@@ -23,20 +23,30 @@ var _master: HSlider
 var _ring: HSlider
 var _music: HSlider
 var _voice: HSlider
+var _sfx: HSlider
+var _minigames: HSlider
 var _mic_option: OptionButton
 var _mic_hint: Label
 var _meter: ProgressBar
 const _Speech = preload("res://scripts/speech_to_text.gd")
 const _DeskTheme = preload("res://scripts/desk_theme.gd")
 const _DeskLayout = preload("res://scripts/desk_layout.gd")
+const _Ringtone = preload("res://scripts/ringtone.gd")
+const _Voice = preload("res://scripts/call_voice.gd")
+const _Live = preload("res://scripts/live_stt.gd")
 
 var _ptt_btn: Button
 var _ptt_space: CheckButton
 var _python_edit: LineEdit
 var _voice_status: Label
 var _test_voice_btn: Button
-var _voice_effect: AudioEffectRecord
-var _voice_testing: bool = false
+var _test_mic_btn: Button
+var _mic_heard: Label
+var _tone_buttons: Dictionary = {}
+var _tone_preview: AudioStreamPlayer
+var _caller_preview: Node
+var _mic_live: RefCounted
+var _mic_testing: bool = false
 var _caller_id: HSlider
 var _caller_id_label: Label
 var _theme_buttons: Dictionary = {}
@@ -54,7 +64,8 @@ func _ready() -> void:
 	UserSettings.settings_changed.connect(_on_external_settings_changed)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_pump_mic_test(delta)
 	if not visible or _meter == null or _mic == null or not _mic.playing:
 		return
 	var idx := AudioServer.get_bus_index("Record")
@@ -114,6 +125,8 @@ func open() -> void:
 func _close() -> void:
 	_capturing_ptt = false
 	_stop_meter()
+	_stop_tone_preview()
+	_end_mic_test(false)
 	visible = false
 	SecondDisplay.set_ui_blocking(false)
 	closed.emit()
@@ -186,7 +199,7 @@ func _build() -> void:
 		theme_row.add_child(theme_btn)
 		_theme_buttons[theme_id] = theme_btn
 	var theme_note := Label.new()
-	theme_note.text = "Light, Dark, and Help Desk '98. The header button cycles them too. Saved in user://settings.cfg."
+	theme_note.text = "Light, Dark, and Help Desk '98. Saved in user://settings.cfg."
 	theme_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	theme_note.add_theme_font_size_override("font_size", 11)
 	v.add_child(theme_note)
@@ -210,12 +223,42 @@ func _build() -> void:
 	edit_btn.text = "Edit layout"
 	edit_btn.pressed.connect(_on_edit_layout)
 	v.add_child(edit_btn)
+	var layout_note := Label.new()
+	layout_note.text = "Presets save for the classic desk shell. The shift you play uses one compact layout."
+	layout_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout_note.add_theme_font_size_override("font_size", 11)
+	v.add_child(layout_note)
 
 	_add_section(v, "AUDIO")
 	_master = _add_slider(v, "Master", "_on_master")
+	_music = _add_slider(v, "Music (hold music)", "_on_music")
+	_sfx = _add_slider(v, "SFX", "_on_sfx")
+	_voice = _add_slider(v, "Caller voices", "_on_voice")
+	_minigames = _add_slider(v, "Minigames", "_on_minigames")
 	_ring = _add_slider(v, "Ring", "_on_ring")
-	_music = _add_slider(v, "Hold music", "_on_music")
-	_voice = _add_slider(v, "Caller voice", "_on_voice")
+	var tone_row := HBoxContainer.new()
+	tone_row.add_theme_constant_override("separation", 8)
+	v.add_child(tone_row)
+	for tone_id in _Ringtone.ids():
+		var tone_btn := Button.new()
+		tone_btn.text = _Ringtone.label_for(str(tone_id))
+		_style_ghost(tone_btn)
+		tone_btn.pressed.connect(_on_ringtone.bind(str(tone_id)))
+		tone_row.add_child(tone_btn)
+		_tone_buttons[str(tone_id)] = tone_btn
+	var tone_tests := HBoxContainer.new()
+	tone_tests.add_theme_constant_override("separation", 8)
+	v.add_child(tone_tests)
+	var test_ring := Button.new()
+	test_ring.text = "Test ringtone"
+	_style_ghost(test_ring)
+	test_ring.pressed.connect(_on_test_ringtone)
+	tone_tests.add_child(test_ring)
+	var test_click := Button.new()
+	test_click.text = "Test click"
+	_style_ghost(test_click)
+	test_click.pressed.connect(_on_test_click)
+	tone_tests.add_child(test_click)
 
 	_add_section(v, "MICROPHONE")
 	var mic_lbl := Label.new()
@@ -271,27 +314,40 @@ func _build() -> void:
 	ptt_note.add_theme_color_override("font_color", MUTED)
 	v.add_child(ptt_note)
 	var py_lbl := Label.new()
-	py_lbl.text = "Python interpreter (optional)"
+	py_lbl.text = "Optional Python fallback"
 	py_lbl.add_theme_font_size_override("font_size", 12)
 	py_lbl.add_theme_color_override("font_color", TEXT)
 	v.add_child(py_lbl)
 	_python_edit = LineEdit.new()
-	_python_edit.placeholder_text = "Auto — Windows: py -3, then python, then python3"
+	_python_edit.placeholder_text = "Leave blank. Windows uses built-in speech."
 	_python_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_python_edit.text_submitted.connect(_on_python_submitted)
 	_python_edit.focus_exited.connect(_commit_python_path)
 	v.add_child(_python_edit)
 	_voice_status = Label.new()
-	_voice_status.text = "Checking Python and the speech model…"
+	_voice_status.text = "Built-in speech runs on Windows. You can type instead."
 	_voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_voice_status.add_theme_font_size_override("font_size", 12)
 	_voice_status.add_theme_color_override("font_color", TEXT)
 	v.add_child(_voice_status)
+	var voice_row := HBoxContainer.new()
+	voice_row.add_theme_constant_override("separation", 8)
+	v.add_child(voice_row)
 	_test_voice_btn = Button.new()
 	_test_voice_btn.text = "Test voice"
 	_style_ghost(_test_voice_btn)
 	_test_voice_btn.pressed.connect(_on_test_voice)
-	v.add_child(_test_voice_btn)
+	voice_row.add_child(_test_voice_btn)
+	_test_mic_btn = Button.new()
+	_test_mic_btn.text = "Test microphone"
+	_style_ghost(_test_mic_btn)
+	_test_mic_btn.pressed.connect(_on_test_mic)
+	voice_row.add_child(_test_mic_btn)
+	_mic_heard = Label.new()
+	_mic_heard.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mic_heard.add_theme_font_size_override("font_size", 12)
+	_mic_heard.add_theme_color_override("font_color", TEXT)
+	v.add_child(_mic_heard)
 
 	_add_section(v, "CALLER ID")
 	_caller_id_label = Label.new()
@@ -406,6 +462,8 @@ func _refresh_from_settings() -> void:
 	_set_slider(_ring, UserSettings.ring_volume)
 	_set_slider(_music, UserSettings.music_volume)
 	_set_slider(_voice, UserSettings.voice_volume)
+	_set_slider(_sfx, UserSettings.sfx_volume)
+	_set_slider(_minigames, UserSettings.minigame_volume)
 	if _ptt_space:
 		_ptt_space.set_pressed_no_signal(UserSettings.ptt_space)
 	if _python_edit:
@@ -415,6 +473,7 @@ func _refresh_from_settings() -> void:
 		_caller_id.set_value_no_signal(shown)
 		_caller_id_label.text = "Pre-identify %d%% of callers" % int(shown)
 	_refresh_ptt_button()
+	_mark_tone_buttons()
 	_update_picker_enabled()
 	_refreshing = false
 
@@ -542,6 +601,18 @@ func _on_voice(value: float) -> void:
 	UserSettings.set_volume("voice", value / 100.0)
 
 
+func _on_sfx(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("sfx", value / 100.0)
+
+
+func _on_minigames(value: float) -> void:
+	if not _ready_sliders:
+		return
+	UserSettings.set_volume("minigames", value / 100.0)
+
+
 func _on_mic_selected(index: int) -> void:
 	if _refreshing or not _ready_sliders:
 		return
@@ -573,58 +644,136 @@ func _refresh_voice_status() -> void:
 	if _voice_status == null:
 		return
 	var status: Dictionary = _Speech.describe(true)
-	_voice_status.text = str(status.get("line", "Python not found. Model not found. Typing still works."))
+	_voice_status.text = str(status.get("line", "Built-in speech runs on Windows. You can type instead."))
+
+
+func _on_ringtone(id: String) -> void:
+	UserSettings.set_ringtone(id)
+	_mark_tone_buttons()
+	_play_tone(id, false)
+
+
+func _mark_tone_buttons() -> void:
+	for id in _tone_buttons.keys():
+		var btn: Button = _tone_buttons[id]
+		btn.theme_type_variation = "PrimaryButton" if str(id) == UserSettings.ringtone_id else "GhostButton"
+
+
+func _on_test_ringtone() -> void:
+	_play_tone(UserSettings.ringtone_id, false)
+
+
+func _on_test_click() -> void:
+	_stop_tone_preview()
+	UserSettings.ensure_buses()
+	_tone_preview = AudioStreamPlayer.new()
+	_tone_preview.bus = "SFX"
+	var click = load("res://audio/sfx/click.wav")
+	if click is AudioStream:
+		_tone_preview.stream = click
+	add_child(_tone_preview)
+	_tone_preview.play()
+	var idx := AudioServer.get_bus_index("SFX")
+	var vol := -80.0
+	if idx >= 0:
+		vol = AudioServer.get_bus_volume_db(idx)
+	print("SFX click test bus=SFX vol=%.1f dB" % vol)
+
+
+func _play_tone(id: String, looping: bool) -> void:
+	_stop_tone_preview()
+	UserSettings.ensure_buses()
+	var stream := _Ringtone.make(id)
+	if not looping:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	_tone_preview = AudioStreamPlayer.new()
+	var bus_name := "Ring"
+	if AudioServer.get_bus_index(bus_name) < 0:
+		bus_name = "Minigames"
+	_tone_preview.bus = bus_name
+	_tone_preview.volume_db = 0.0
+	_tone_preview.stream = stream
+	add_child(_tone_preview)
+	_tone_preview.play()
+	var idx := AudioServer.get_bus_index(bus_name)
+	var vol := -80.0
+	var muted := true
+	if idx >= 0:
+		vol = AudioServer.get_bus_volume_db(idx)
+		muted = AudioServer.is_bus_mute(idx)
+	print("Ring test ringtone=%s bus=%s vol=%.1f dB mute=%s loop_end=%d frames=%d" % [
+		id, bus_name, vol, muted, stream.loop_end, int(stream.data.size() / 2)
+	])
+
+
+func _stop_tone_preview() -> void:
+	if _tone_preview != null and is_instance_valid(_tone_preview):
+		_tone_preview.stop()
+		_tone_preview.queue_free()
+	_tone_preview = null
 
 
 func _on_test_voice() -> void:
-	if _voice_testing:
-		return
-	_voice_testing = true
-	if _test_voice_btn:
-		_test_voice_btn.disabled = true
+	if _caller_preview != null and is_instance_valid(_caller_preview):
+		if _caller_preview.has_method("stop"):
+			_caller_preview.call("stop")
+		_caller_preview.queue_free()
+	_caller_preview = _Voice.new()
+	add_child(_caller_preview)
+	_caller_preview.speak("settings_test", "Hello, this is the service desk. How can I help?")
+	var route := str(_caller_preview.get("last_route"))
 	if _voice_status:
-		_voice_status.text = "Listening for 2 seconds. Speak now. Typing still works if this misses."
-	_ensure_voice_effect()
-	if _voice_effect:
-		_voice_effect.set_recording_active(true)
-	await get_tree().create_timer(2.0).timeout
-	if not is_instance_valid(self):
-		return
-	var buffer: AudioStreamWAV = null
-	if _voice_effect:
-		_voice_effect.set_recording_active(false)
-		buffer = _voice_effect.get_recording()
-	var status: Dictionary = _Speech.describe(true)
-	var line := str(status.get("line", ""))
-	if buffer == null or buffer.get_data().size() == 0:
-		line += " No audio captured."
-	else:
-		var heard: Dictionary = _Speech.transcribe(buffer)
-		var text := str(heard.get("text", "")).strip_edges()
-		if text == "":
-			line += " " + str(heard.get("detail", "No words recognized."))
+		if route == "tts" or route == "clip":
+			_voice_status.text = "Caller voice: speaking a test line."
 		else:
-			line += " Heard: %s" % text
-	if _voice_status:
-		_voice_status.text = line
-	_voice_testing = false
-	if _test_voice_btn:
-		_test_voice_btn.disabled = false
+			_voice_status.text = str(_Speech.describe().get("line", "You can type instead."))
 
 
-func _ensure_voice_effect() -> void:
-	UserSettings.ensure_buses()
-	var idx := AudioServer.get_bus_index("Record")
-	if idx < 0:
+func _on_test_mic() -> void:
+	if _mic_testing:
+		_end_mic_test(true)
 		return
-	var effect_count := AudioServer.get_bus_effect_count(idx)
-	for i in effect_count:
-		var fx: AudioEffect = AudioServer.get_bus_effect(idx, i)
-		if fx is AudioEffectRecord:
-			_voice_effect = fx as AudioEffectRecord
-			return
-	_voice_effect = AudioEffectRecord.new()
-	AudioServer.add_bus_effect(idx, _voice_effect)
+	_mic_live = _Live.new()
+	_mic_live.call("use_port", "user://stt_port_test.txt")
+	var started := bool(_mic_live.call("begin"))
+	if not started:
+		if _mic_heard:
+			_mic_heard.text = str(_Speech.describe().get("line", "You can type instead."))
+		_mic_live = null
+		return
+	_mic_live.call("note_recording", true)
+	_mic_testing = true
+	if _test_mic_btn:
+		_test_mic_btn.text = "Stop mic test"
+	if _mic_heard:
+		_mic_heard.text = "Listening…"
+
+
+func _pump_mic_test(delta: float) -> void:
+	if not _mic_testing or _mic_live == null:
+		return
+	_mic_live.pump(delta)
+	if bool(_mic_live.get("unavailable")):
+		if _mic_heard:
+			_mic_heard.text = str(_Speech.describe().get("line", "You can type instead."))
+		_end_mic_test(false)
+		return
+	var partial := str(_mic_live.take_partial())
+	if partial != "" and _mic_heard:
+		_mic_heard.text = partial
+
+
+func _end_mic_test(read_final: bool) -> void:
+	if _mic_live != null and read_final and bool(_mic_live.get("active")):
+		var heard := str(_mic_live.finish())
+		if heard != "" and _mic_heard:
+			_mic_heard.text = heard
+	if _mic_live != null and _mic_live.has_method("shutdown"):
+		_mic_live.shutdown()
+	_mic_live = null
+	_mic_testing = false
+	if _test_mic_btn:
+		_test_mic_btn.text = "Test microphone"
 
 
 func _on_ptt_space(pressed: bool) -> void:

@@ -50,6 +50,9 @@ func setup(payload: Dictionary) -> void:
 	title.add_theme_color_override("font_color", TEXT)
 	col.add_child(title)
 
+	if payload.has("handle_seconds"):
+		col.add_child(_report_card(payload))
+
 	var base_pay := int(payload.get("base_pay", 0))
 	var bonus := int(payload.get("bonus", 0))
 	var total := int(payload.get("total", 0))
@@ -135,6 +138,58 @@ func setup(payload: Dictionary) -> void:
 	_style_button(btn)
 	btn.pressed.connect(func() -> void: clocked_out.emit())
 	col.add_child(btn)
+
+
+func _report_card(payload: Dictionary) -> Control:
+	var card := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PANEL
+	sb.set_border_width_all(1)
+	sb.border_color = EDGE
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	card.add_child(row)
+	var handle := int(payload.get("handle_seconds", 0))
+	row.add_child(_stat("Handle time", "%d:%02d" % [int(handle / 60), handle % 60]))
+	row.add_child(_stat("First-call resolution", "%.0f%%" % float(payload.get("fcr", 0.0))))
+	row.add_child(_stat("Customer rating", "%.1f / 5" % float(payload.get("rating", 0.0))))
+	row.add_child(_stat("Streak", "×%.2f" % CallLoop.multiplier(int(payload.get("streak", 0)))))
+	var incidents: Variant = payload.get("incidents", [])
+	if typeof(incidents) == TYPE_ARRAY and not (incidents as Array).is_empty():
+		var note := Label.new()
+		note.text = "Security mailed you about %d account change%s that failed the directory check." % [
+			(incidents as Array).size(),
+			"" if (incidents as Array).size() == 1 else "s",
+		]
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_theme_color_override("font_color", Color("ef6262"))
+		var wrap := VBoxContainer.new()
+		wrap.add_child(card)
+		wrap.add_child(note)
+		return wrap
+	return card
+
+
+func _stat(caption: String, value: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	var cap := Label.new()
+	cap.text = caption
+	cap.add_theme_font_size_override("font_size", 11)
+	cap.add_theme_color_override("font_color", MUTED)
+	box.add_child(cap)
+	var num := Label.new()
+	num.text = value
+	num.add_theme_font_size_override("font_size", 18)
+	num.add_theme_color_override("font_color", TEXT)
+	box.add_child(num)
+	return box
 
 
 func _grades_bbcode(grades: Variant) -> String:

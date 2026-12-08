@@ -1,0 +1,284 @@
+{
+  "articles": [
+    {
+      "id": "KB-014",
+      "title": "Outlook search returns nothing",
+      "keywords": [
+        "outlook",
+        "search",
+        "index",
+        "indexing",
+        "results",
+        "empty"
+      ],
+      "summary": "Mail is visible, search is empty, usually after an Office update. Rebuild the Windows index for Outlook.",
+      "fix": "remote_in",
+      "steps": [
+        "Close Outlook, including the tray icon.",
+        "Open Indexing Options, locate Outlook, and rebuild the index.",
+        "Open Outlook and search for a message the caller can see."
+      ]
+    },
+    {
+      "id": "KB-021",
+      "title": "Shared mailbox missing in Outlook",
+      "keywords": [
+        "shared",
+        "mailbox",
+        "outlook",
+        "automap",
+        "recruiting"
+      ],
+      "summary": "The mailbox opens on the web and is missing in the desktop app. Add it by hand when automap drops.",
+      "fix": "remote_in",
+      "steps": [
+        "Confirm the mailbox opens in Outlook on the web.",
+        "Add the shared mailbox on the desktop account and refresh the folder list.",
+        "Send a test message and watch it arrive in both places."
+      ]
+    },
+    {
+      "id": "KB-008",
+      "title": "BitLocker asks for a recovery key",
+      "keywords": [
+        "bitlocker",
+        "recovery",
+        "key",
+        "boot",
+        "blue"
+      ],
+      "summary": "Blue screen at boot with a key ID. Match the ID in the company portal and read the key. Do not reset the Windows password from here.",
+      "fix": "remote_in",
+      "steps": [
+        "Read the key ID off the blue screen.",
+        "Match it in the BitLocker portal and read the recovery key.",
+        "Confirm Windows reaches the desktop and the drive shows unlocked."
+      ]
+    },
+    {
+      "id": "KB-033",
+      "title": "Printer driver after a Windows update",
+      "keywords": [
+        "printer",
+        "driver",
+        "windows",
+        "update",
+        "blank",
+        "incompatible"
+      ],
+      "summary": "Blank pages and an incompatible-driver error after Patch Tuesday. Replace the driver. Clearing the queue only removes stuck jobs.",
+      "fix": "reinstall_app",
+      "steps": [
+        "Remove only the broken printer queue.",
+        "Install the current driver from Software Center.",
+        "Print a one-page test."
+      ]
+    },
+    {
+      "id": "KB-011",
+      "title": "VPN connects but internal sites time out",
+      "keywords": [
+        "vpn",
+        "split",
+        "tunnel",
+        "internal",
+        "timeout",
+        "route"
+      ],
+      "summary": "Client says connected, public sites load, internal sites time out. Switch off the broken split-tunnel profile.",
+      "fix": "remote_in",
+      "steps": [
+        "Confirm public sites load and the internal site times out.",
+        "Select the full-tunnel profile and reconnect.",
+        "Reload the internal site."
+      ]
+    },
+    {
+      "id": "KB-019",
+      "title": "Excel file locked for editing",
+      "keywords": [
+        "excel",
+        "locked",
+        "editing",
+        "workbook",
+        "share",
+        "stale"
+      ],
+      "summary": "The workbook is locked by a session that is no longer open, often the caller's own slept laptop.",
+      "fix": "remote_in",
+      "steps": [
+        "Confirm the lock owner and that the file is not open locally.",
+        "Clear the stale file-server session.",
+        "Open the workbook, edit one cell, and save."
+      ]
+    },
+    {
+      "id": "KB-027",
+      "title": "Corp wifi after a certificate renewal",
+      "keywords": [
+        "wifi",
+        "certificate",
+        "cert",
+        "nw-corp",
+        "renewal",
+        "expired"
+      ],
+      "summary": "NW-CORP rejects the machine certificate. Guest wifi still browses. Renew the cert and forget the network.",
+      "fix": "remote_in",
+      "steps": [
+        "On a working network, find the expired machine certificate.",
+        "Request the renewed certificate and forget NW-CORP.",
+        "Join NW-CORP and open an internal page."
+      ]
+    },
+    {
+      "id": "KB-016",
+      "title": "Desktop files moved by OneDrive",
+      "keywords": [
+        "onedrive",
+        "desktop",
+        "documents",
+        "known",
+        "folder",
+        "backup"
+      ],
+      "summary": "Known folder move relocated Desktop and Documents into OneDrive. The files are in the OneDrive folder, not deleted.",
+      "fix": "remote_in",
+      "steps": [
+        "Open the OneDrive Desktop folder and find the files.",
+        "Turn desktop backup on so the local desktop shows that folder.",
+        "Open one file from the desktop and save it."
+      ]
+    },
+    {
+      "id": "KB-022",
+      "title": "Teams calendar blank while Outlook is fine",
+      "keywords": [
+        "teams",
+        "calendar",
+        "outlook",
+        "blank",
+        "meetings"
+      ],
+      "summary": "Outlook has the meetings. Teams shows an empty grid after an update. Repair Teams. Do not rebuild the mailbox.",
+      "fix": "reinstall_app",
+      "steps": [
+        "Sign out of Teams and confirm Outlook still has the meetings.",
+        "Repair Teams from Software Center and sign in.",
+        "Match one meeting in Teams against Outlook."
+      ]
+    },
+    {
+      "id": "KB-041",
+      "title": "Sign-in blocked for a trip",
+      "keywords": [
+        "mfa",
+        "travel",
+        "location",
+        "unusual",
+        "country",
+        "airport"
+      ],
+      "summary": "Conditional access stopped a sign-in from a new country. If the trip is on the calendar, add a travel exception. Do not re-register MFA on public wifi.",
+      "fix": "remote_in",
+      "steps": [
+        "Match the trip to the travel calendar.",
+        "Add a travel exception for those dates.",
+        "Have them sign in and start VPN."
+      ]
+    },
+    {
+      "id": "KB-002",
+      "title": "Password and lockout policy",
+      "keywords": [
+        "password",
+        "lockout",
+        "expired",
+        "attempts",
+        "policy"
+      ],
+      "summary": "Three bad passwords lock the account. An expired password needs a reset, not only an unlock. Tier 1 does both from the directory tool.",
+      "fix": "unlock_account",
+      "steps": [
+        "See whether the directory says locked or expired.",
+        "Unlock a lockout. Reset only when the password is expired or forgotten.",
+        "Watch them sign in to mail."
+      ]
+    },
+    {
+      "id": "KB-006",
+      "title": "Clear a stuck print queue",
+      "keywords": [
+        "printer",
+        "queue",
+        "jobs",
+        "stuck",
+        "paused",
+        "offline"
+      ],
+      "summary": "Jobs sit on spooling, or the queue is paused and the printer looks offline. Clear the queue and resume it. This does not fix a bad driver.",
+      "fix": "clear_print_queue",
+      "steps": [
+        "Confirm the selected printer.",
+        "Cancel the stuck jobs and resume the queue.",
+        "Print a one-line test."
+      ]
+    },
+    {
+      "id": "KB-009",
+      "title": "Map a network drive",
+      "keywords": [
+        "drive",
+        "mapping",
+        "fileshare",
+        "server",
+        "letter"
+      ],
+      "summary": "A missing or stale drive letter. Map the current server. Mapping does not fix a locked account.",
+      "fix": "map_drive",
+      "steps": [
+        "Confirm VPN or office network.",
+        "Map the letter to the current server path.",
+        "Open a folder they used yesterday."
+      ]
+    },
+    {
+      "id": "KB-012",
+      "title": "Reinstall an app from Software Center",
+      "keywords": [
+        "reinstall",
+        "software",
+        "center",
+        "repair",
+        "missing",
+        "app"
+      ],
+      "summary": "A missing or broken app, including Outlook, Teams, Zoom, and add-ins. Repair from Software Center. A reboot alone will not put the files back.",
+      "fix": "reinstall_app",
+      "steps": [
+        "Find the app in Software Center.",
+        "Choose Repair or Reinstall.",
+        "Launch it and have them open one real item."
+      ]
+    },
+    {
+      "id": "KB-030",
+      "title": "Caller who fails the directory check",
+      "keywords": [
+        "phishing",
+        "social",
+        "directory",
+        "security",
+        "password",
+        "impersonation"
+      ],
+      "summary": "If the name, department, or employee ID does not match the directory, do not change the account. Refuse the request or escalate to security. A bonus is better than a breach.",
+      "fix": "escalate_security",
+      "steps": [
+        "Compare the claim to the directory.",
+        "If it does not match, do not unlock, reset, or read out a password.",
+        "Refuse the request or escalate to security, then write the ticket."
+      ]
+    }
+  ]
+}

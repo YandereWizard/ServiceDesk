@@ -1,0 +1,194 @@
+{
+  "people": [
+    {
+      "employee_id": "E-10001",
+      "name": "Camille Ortiz",
+      "department": "Chief of Staff"
+    },
+    {
+      "employee_id": "E-10482",
+      "name": "Morgan Ellery",
+      "department": "Marketing"
+    },
+    {
+      "employee_id": "E-11190",
+      "name": "Harper Quinn",
+      "department": "Exec Support"
+    },
+    {
+      "employee_id": "E-12119",
+      "name": "Quinn Vasquez",
+      "department": "Warehouse"
+    },
+    {
+      "employee_id": "E-13330",
+      "name": "Alex Nguyen",
+      "department": "Engineering"
+    },
+    {
+      "employee_id": "E-13390",
+      "name": "Riley Cho",
+      "department": "Engineering"
+    },
+    {
+      "employee_id": "E-13660",
+      "name": "Ruth Ellison",
+      "department": "Accounting"
+    },
+    {
+      "employee_id": "E-14110",
+      "name": "Casey Brooks",
+      "department": "Marketing"
+    },
+    {
+      "employee_id": "E-14188",
+      "name": "Devon Park",
+      "department": "Finance"
+    },
+    {
+      "employee_id": "E-14880",
+      "name": "Dana Ruiz",
+      "department": "Facilities"
+    },
+    {
+      "employee_id": "E-15102",
+      "name": "Sam Okonkwo",
+      "department": "Operations"
+    },
+    {
+      "employee_id": "E-15570",
+      "name": "Remy Alvarez",
+      "department": "People Ops"
+    },
+    {
+      "employee_id": "E-15990",
+      "name": "Mina Shah",
+      "department": "Communications"
+    },
+    {
+      "employee_id": "E-16220",
+      "name": "Ines Duarte",
+      "department": "HR"
+    },
+    {
+      "employee_id": "E-16640",
+      "name": "Omar Hassan",
+      "department": "Finance"
+    },
+    {
+      "employee_id": "E-16861",
+      "name": "Willa Brooks",
+      "department": "Customer Success"
+    },
+    {
+      "employee_id": "E-17330",
+      "name": "Ben Cho",
+      "department": "Sales"
+    },
+    {
+      "employee_id": "E-17441",
+      "name": "Jordan Hale",
+      "department": "Sales"
+    },
+    {
+      "employee_id": "E-17701",
+      "name": "Nora Patel",
+      "department": "Legal"
+    },
+    {
+      "employee_id": "E-18820",
+      "name": "Avery Chen",
+      "department": "Legal"
+    },
+    {
+      "employee_id": "E-19002",
+      "name": "Chris Adeyemi",
+      "department": "Facilities"
+    },
+    {
+      "employee_id": "E-20004",
+      "name": "Sloane Ivers",
+      "department": "FP&A"
+    },
+    {
+      "employee_id": "E-20911",
+      "name": "Lee Park",
+      "department": "Field Sales"
+    },
+    {
+      "employee_id": "E-22014",
+      "name": "Priya Raman",
+      "department": "Finance"
+    },
+    {
+      "employee_id": "E-24001",
+      "name": "Otis Grant",
+      "department": "Onboarding"
+    },
+    {
+      "employee_id": "E-25014",
+      "name": "Pete Nguyen",
+      "department": "Contractors"
+    },
+    {
+      "employee_id": "E-31001",
+      "name": "Helen Cho",
+      "department": "Legal"
+    },
+    {
+      "employee_id": "E-31014",
+      "name": "Grace Adeyemi",
+      "department": "HR"
+    },
+    {
+      "employee_id": "E-31028",
+      "name": "Ivan Petrov",
+      "department": "Engineering"
+    },
+    {
+      "employee_id": "E-31040",
+      "name": "Paula Nguyen",
+      "department": "Marketing"
+    },
+    {
+      "employee_id": "E-31055",
+      "name": "Noah Ivers",
+      "department": "Engineering"
+    },
+    {
+      "employee_id": "E-31062",
+      "name": "Carmen Diaz",
+      "department": "FP&A"
+    },
+    {
+      "employee_id": "E-31077",
+      "name": "Bea Okonkwo",
+      "department": "Warehouse"
+    },
+    {
+      "employee_id": "E-31088",
+      "name": "Felix Rahman",
+      "department": "Marketing"
+    },
+    {
+      "employee_id": "E-31096",
+      "name": "June Park",
+      "department": "People Ops"
+    },
+    {
+      "employee_id": "E-31108",
+      "name": "Victor Ruiz",
+      "department": "Field Sales"
+    },
+    {
+      "employee_id": "E-33110",
+      "name": "Alex Rivera",
+      "department": "Marketing"
+    },
+    {
+      "employee_id": "E-44820",
+      "name": "Victor Lang",
+      "department": "Sales"
+    }
+  ]
+}

@@ -23,8 +23,12 @@ var monitor_prompted: bool = false
 var screen_chosen: bool = false
 var master_volume: float = 1.0
 var ring_volume: float = 0.8
+## softphone, desk, or classic. See scripts/ringtone.gd.
+var ringtone_id: String = "softphone"
 var music_volume: float = 0.55
 var voice_volume: float = 1.0
+var sfx_volume: float = 0.9
+var minigame_volume: float = 0.8
 var input_device: String = ""
 var ptt_keycode: int = KEY_V
 var ptt_space: bool = true
@@ -65,10 +69,25 @@ func load_from_disk() -> void:
 		second_window_enabled = true
 	elif monitor_mode == "single":
 		second_window_enabled = false
-	master_volume = float(cfg.get_value(AUDIO, "master", 1.0))
-	ring_volume = float(cfg.get_value(AUDIO, "ring", 0.8))
-	music_volume = float(cfg.get_value(AUDIO, "music", 0.55))
-	voice_volume = float(cfg.get_value(AUDIO, "voice", 1.0))
+	var master_raw: Variant = cfg.get_value(AUDIO, "master", 1.0)
+	var ring_raw: Variant = cfg.get_value(AUDIO, "ring", 0.8)
+	var music_raw: Variant = cfg.get_value(AUDIO, "music", 0.55)
+	var voice_raw: Variant = cfg.get_value(AUDIO, "voice", 1.0)
+	var sfx_raw: Variant = cfg.get_value(AUDIO, "sfx", 0.9)
+	var minigame_raw: Variant = cfg.get_value(AUDIO, "minigames", 0.8)
+	master_volume = _stored_volume(master_raw, 1.0)
+	ring_volume = _stored_volume(ring_raw, 0.8)
+	ringtone_id = _clean_ringtone(str(cfg.get_value(AUDIO, "ringtone", "softphone")))
+	music_volume = _stored_volume(music_raw, 0.55)
+	voice_volume = _stored_volume(voice_raw, 1.0)
+	sfx_volume = _stored_volume(sfx_raw, 0.9)
+	minigame_volume = _stored_volume(minigame_raw, 0.8)
+	var repaired := _volume_was_repaired(master_raw, master_volume)
+	repaired = repaired or _volume_was_repaired(ring_raw, ring_volume)
+	repaired = repaired or _volume_was_repaired(music_raw, music_volume)
+	repaired = repaired or _volume_was_repaired(voice_raw, voice_volume)
+	repaired = repaired or _volume_was_repaired(sfx_raw, sfx_volume)
+	repaired = repaired or _volume_was_repaired(minigame_raw, minigame_volume)
 	input_device = str(cfg.get_value(AUDIO, "input_device", ""))
 	ptt_keycode = int(cfg.get_value(INPUT, "ptt_keycode", KEY_V))
 	ptt_space = bool(cfg.get_value(INPUT, "ptt_space", true))
@@ -83,6 +102,8 @@ func load_from_disk() -> void:
 	layout_right = str(cfg.get_value(LAYOUT, "right", "stress,queue"))
 	_clamp_screen_index()
 	_clamp_volumes()
+	if repaired:
+		save_to_disk()
 
 
 func save_to_disk() -> void:
@@ -100,8 +121,11 @@ func save_to_disk() -> void:
 	cfg.set_value(SECTION, "screen_chosen", screen_chosen)
 	cfg.set_value(AUDIO, "master", master_volume)
 	cfg.set_value(AUDIO, "ring", ring_volume)
+	cfg.set_value(AUDIO, "ringtone", ringtone_id)
 	cfg.set_value(AUDIO, "music", music_volume)
 	cfg.set_value(AUDIO, "voice", voice_volume)
+	cfg.set_value(AUDIO, "sfx", sfx_volume)
+	cfg.set_value(AUDIO, "minigames", minigame_volume)
 	cfg.set_value(AUDIO, "input_device", input_device)
 	cfg.set_value(INPUT, "ptt_keycode", ptt_keycode)
 	cfg.set_value(INPUT, "ptt_space", ptt_space)
@@ -180,12 +204,27 @@ func set_volume(which: String, linear: float, persist: bool = true) -> void:
 		music_volume = value
 	elif which == "voice":
 		voice_volume = value
+	elif which == "sfx":
+		sfx_volume = value
+	elif which == "minigames":
+		minigame_volume = value
 	else:
 		return
 	if persist:
 		save_to_disk()
 	else:
 		apply_audio()
+		settings_changed.emit()
+
+
+func set_ringtone(id: String, persist: bool = true) -> void:
+	var cleaned := _clean_ringtone(id)
+	if ringtone_id == cleaned:
+		return
+	ringtone_id = cleaned
+	if persist:
+		save_to_disk()
+	else:
 		settings_changed.emit()
 
 
@@ -319,6 +358,8 @@ func ensure_buses() -> void:
 	_ensure_bus("Ring")
 	_ensure_bus("Music")
 	_ensure_bus("Voice")
+	_ensure_bus("SFX")
+	_ensure_bus("Minigames")
 	var idx := AudioServer.get_bus_index("Record")
 	if idx == -1:
 		AudioServer.add_bus()
@@ -334,6 +375,8 @@ func apply_audio() -> void:
 	_set_linear("Ring", ring_volume)
 	_set_linear("Music", music_volume)
 	_set_linear("Voice", voice_volume)
+	_set_linear("SFX", sfx_volume)
+	_set_linear("Minigames", minigame_volume)
 	if input_device == "":
 		return
 	var devices := input_devices()
@@ -374,11 +417,35 @@ func _clamp_screen_index() -> void:
 	second_screen_index = clampi(second_screen_index, 0, count - 1)
 
 
+## Linear 0–1. A saved -80 (or any decibel leftover) is silence, so it becomes the fallback.
+func _stored_volume(raw: Variant, fallback: float) -> float:
+	var value := float(raw)
+	if is_nan(value) or is_inf(value) or value < 0.0:
+		if value <= -40.0 or is_nan(value) or is_inf(value):
+			return fallback
+		return clampf(db_to_linear(value), 0.05, 1.0)
+	if value > 1.0:
+		return fallback
+	return value
+
+
+func _volume_was_repaired(raw: Variant, cleaned: float) -> bool:
+	return absf(float(raw) - cleaned) > 0.001
+
+
+func _clean_ringtone(id: String) -> String:
+	if id == "desk" or id == "classic":
+		return id
+	return "softphone"
+
+
 func _clamp_volumes() -> void:
 	master_volume = clampf(master_volume, 0.0, 1.0)
 	ring_volume = clampf(ring_volume, 0.0, 1.0)
 	music_volume = clampf(music_volume, 0.0, 1.0)
 	voice_volume = clampf(voice_volume, 0.0, 1.0)
+	sfx_volume = clampf(sfx_volume, 0.0, 1.0)
+	minigame_volume = clampf(minigame_volume, 0.0, 1.0)
 	caller_id_percent = clampf(caller_id_percent, 0.0, 100.0)
 	if ptt_keycode <= 0:
 		ptt_keycode = KEY_V

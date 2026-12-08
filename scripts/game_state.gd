@@ -34,6 +34,11 @@ var stress_deaths: int = 0
 var base_pay: int = DEFAULT_BASE_PAY
 var retirement_goal: int = DEFAULT_GOAL
 var day_label: String = "Monday"
+var combo: int = 0
+var max_combo: int = 0
+var combo_at_day_start: int = 0
+var callbacks_at_day_start: Array = []
+var pending_callbacks: Array = []
 
 var _clock_bucket: int = -1
 var _minigames: Dictionary = {}
@@ -66,6 +71,8 @@ func begin_day(defn: Dictionary) -> void:
 	stress = float(defn.get("start_stress", STRESS_START))
 	score = 0
 	call_grades.clear()
+	combo = combo_at_day_start
+	pending_callbacks = callbacks_at_day_start.duplicate()
 	shift_active = true
 	clock_running = true
 	real_elapsed = 0.0
@@ -149,6 +156,9 @@ func bank_day() -> Dictionary:
 	bank += total
 	days_completed += 1
 	day_index += 1
+	combo_at_day_start = combo
+	callbacks_at_day_start = pending_callbacks.duplicate()
+	pending_callbacks.clear()
 	shift_active = false
 	clock_running = false
 	save_career()
@@ -236,6 +246,11 @@ func load_career() -> void:
 	day_index = int(cfg.get_value("career", "day_index", 0))
 	calls_taken = int(cfg.get_value("career", "calls_taken", 0))
 	stress_deaths = int(cfg.get_value("career", "stress_deaths", 0))
+	combo = int(cfg.get_value("career", "combo", 0))
+	max_combo = int(cfg.get_value("career", "max_combo", 0))
+	combo_at_day_start = int(cfg.get_value("career", "combo_at_day_start", combo))
+	callbacks_at_day_start = _parse_string_array(str(cfg.get_value("career", "callbacks", "")))
+	pending_callbacks = callbacks_at_day_start.duplicate()
 	if day_index < 0:
 		day_index = 0
 	var raw := str(cfg.get_value("career", "minigames", ""))
@@ -253,6 +268,10 @@ func save_career() -> void:
 	cfg.set_value("career", "day_index", day_index)
 	cfg.set_value("career", "calls_taken", calls_taken)
 	cfg.set_value("career", "stress_deaths", stress_deaths)
+	cfg.set_value("career", "combo", combo)
+	cfg.set_value("career", "max_combo", max_combo)
+	cfg.set_value("career", "combo_at_day_start", combo_at_day_start)
+	cfg.set_value("career", "callbacks", JSON.stringify(callbacks_at_day_start))
 	cfg.set_value("career", "minigames", JSON.stringify(_minigames))
 	_mg_dirty = false
 	_mg_wait = 0.0
@@ -290,3 +309,49 @@ func mg_restore(data: Dictionary) -> void:
 	_mg_dirty = false
 	_mg_wait = 0.0
 	save_career()
+
+
+func reset_career() -> void:
+	bank = 0
+	days_completed = 0
+	day_index = 0
+	calls_taken = 0
+	stress_deaths = 0
+	combo = 0
+	max_combo = 0
+	combo_at_day_start = 0
+	callbacks_at_day_start.clear()
+	pending_callbacks.clear()
+	call_grades.clear()
+	_minigames = {}
+	shift_active = false
+	clock_running = false
+	day_label = "Monday"
+	base_pay = DEFAULT_BASE_PAY
+	save_career()
+
+
+func note_streak(kind: String) -> void:
+	if kind == "up":
+		combo += 1
+		if combo > max_combo:
+			max_combo = combo
+	elif kind == "break":
+		combo = 0
+
+
+func queue_callback(call_id: String) -> void:
+	if call_id != "":
+		pending_callbacks.append(call_id)
+
+
+func _parse_string_array(raw: String) -> Array:
+	if raw == "":
+		return []
+	var parsed: Variant = JSON.parse_string(raw)
+	var out: Array = []
+	if typeof(parsed) != TYPE_ARRAY:
+		return out
+	for item in parsed:
+		out.append(str(item))
+	return out

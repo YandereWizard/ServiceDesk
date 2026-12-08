@@ -1,10 +1,20 @@
-# Playtest notes — Monday and Tuesday
+# Playtest notes — compact desk
 
 ## What to click
 
 1. Open the project in **Godot 4.3** (4.1–4.7 scripts) → **F5**. The first open imports audio and registers scripts.
-2. **Clock In — Start Shift**. Title shows the bank and the $3,000,000 goal.
-3. Top-right **Incoming Call**, pulsing amber.
+2. **New Game** on the HelpNow menu. Monday is six short calls. The phone rings, the ring loop plays, and the green **Answer** button shakes. The left card says **Incoming call...** with **Answer** and red **Decline**. Click Answer, click the phone, or press Enter. You should hear the caller, and the same words stay on the ticket.
+3. Greet them (thanks, service desk, help). Hold V and the **You:** bubble follows along, or Type instead. Type the caller's name. The account opens on its own. Two wrong tries can ask them to repeat it. The third looks them up and adds stress. Notes under the name collect the issue, what you asked, and a red flag when the caller ID does not match. Ask the useful questions, pick the best fix (or Escalate to security when the flag is there), close with "anything else I can help with", and stamp a resolution code. The stepper along the top of the ticket shows where you are.
+4. Esc pauses. Save writes a JSON slot. Clock-out writes the autosave.
+5. Settings (menu or pause) has theme, one window or two screens, master / music / SFX / caller voices / minigames, the mic list, a level meter, and the push-to-talk key.
+
+The classic Monday and Tuesday click-path is below. That desk is still in the project. F5 does not open it.
+
+## Classic desk (not the boot path)
+
+The old title was **Clock In — Start Shift**. It showed the bank and the $3,000,000 goal.
+
+1. Top-right **Incoming Call**, pulsing amber.
    - **Accept** → the caller's opener plays (`ring_intro`) and you type a greeting.
    - **Decline** → stress. Decline twice and the queue forces pickup.
 4. **Greet** — type something like `Hi, how can I help?` A hello without an offer to help is a lower greeting score. Rudeness is worse.
@@ -20,7 +30,7 @@
 
 **Death:** stack wrong answers, or eat the overtime. At 100 you get the death screen. **Restart this morning** replays the current day from clock-in. Completed days and the day index stay in `user://career.cfg`. A death does not bank that morning.
 
-**Voice:** hold **V** to talk into the focused step. Without a Vosk or whisper.cpp model the line stays empty and you type. See the README.
+**Voice:** on Windows, hold **V**. Speech is built in. Settings says **Built-in speech: ready**. **Test microphone** shows the words, and **Test voice** speaks a caller line. **Test ringtone** plays the softphone chime. Elsewhere, type the line, or install the optional Python model in the README.
 
 Optional AV (right rail) is unchanged: camera and mic never block the keyboard.
 
@@ -104,7 +114,7 @@ Requires `display/window/subwindows/embed_subwindows=false` (already set) so two
 | Item | Status |
 |------|--------|
 | Quality VO (replace espeak stand-ins) | Drop files from `data/voice/manifest.json` → `file` |
-| Real speech-to-text for name check | Stub only (PTT records; typed fallback required) |
+| Real speech-to-text for name check | Windows uses built-in System.Speech. Other systems type, or use the optional Python model. |
 | Whisper / cloud STT | Needs a plugin or an API key policy |
 | Mic/camera OS permissions | Player must allow when opting in; game continues if denied |
 | Days after Monday | Bench variants are data-only; the queue is one Monday |

@@ -14,6 +14,10 @@ func _run() -> void:
 	var snap_index := GameState.day_index
 	var snap_calls := GameState.calls_taken
 	var snap_deaths := GameState.stress_deaths
+	var snap_combo := GameState.combo
+	var snap_max_combo := GameState.max_combo
+	var snap_combo_start := GameState.combo_at_day_start
+	var snap_callbacks: Array = GameState.callbacks_at_day_start.duplicate()
 	var snap_mg: Dictionary = GameState.mg_snapshot()
 	var snap_mode := UserSettings.monitor_mode
 	var snap_prompted := UserSettings.monitor_prompted
@@ -41,11 +45,19 @@ func _run() -> void:
 	errors += _test_economy()
 	errors += _test_themes()
 	errors += await _test_shell()
+	errors += _test_loop_data()
+	errors += await _test_ptt_and_name_repeat()
+	errors += await _test_loop_day()
 	GameState.bank = snap_bank
 	GameState.days_completed = snap_days
 	GameState.day_index = snap_index
 	GameState.calls_taken = snap_calls
 	GameState.stress_deaths = snap_deaths
+	GameState.combo = snap_combo
+	GameState.max_combo = snap_max_combo
+	GameState.combo_at_day_start = snap_combo_start
+	GameState.callbacks_at_day_start = snap_callbacks
+	GameState.pending_callbacks = snap_callbacks.duplicate()
 	GameState.save_career()
 	GameState.mg_restore(snap_mg)
 	UserSettings.monitor_mode = snap_mode
@@ -70,6 +82,18 @@ func _run() -> void:
 
 
 func _test_rules() -> int:
+	if not GradeRules.checkpoint_greeting("How can I help? Thanks. This is the service desk."):
+		push_error("greeting checkpoint should accept the three keywords in any order")
+		return 1
+	if GradeRules.checkpoint_greeting("Hello, how can I help?"):
+		push_error("greeting checkpoint should miss without a thanks and the service desk")
+		return 1
+	if not GradeRules.checkpoint_closing("Is there anything else I can help with?"):
+		push_error("closing checkpoint should accept the standard line")
+		return 1
+	if GradeRules.checkpoint_closing("Have a good night"):
+		push_error("closing checkpoint should miss a bare goodbye")
+		return 1
 	var hi: Dictionary = GradeRules.score_greeting("Hi, how can I help?")
 	if float(hi.get("score", 0.0)) < 95.0:
 		push_error("greeting should score as a full hello")
@@ -288,12 +312,27 @@ func _test_hold() -> int:
 
 
 func _test_voice_guard() -> int:
+	var sweet: Dictionary = CallVoice.tune_for("Priya Raman", "apologetic")
+	var vp: Dictionary = CallVoice.tune_for("Chris Hale", "impatient_vp")
+	if float(vp.get("pitch", 1.0)) >= float(sweet.get("pitch", 1.0)):
+		push_error("an impatient VP should sit lower than an apologetic caller")
+		return 1
+	if float(vp.get("rate", 1.0)) <= float(sweet.get("rate", 1.0)):
+		push_error("an impatient VP should talk faster than an apologetic caller")
+		return 1
 	var voice := CallVoice.new()
 	add_child(voice)
 	voice.set_call("password_purge")
+	voice.set_speaker("Priya Raman", "apologetic")
 	voice.stop()
 	voice.speak("no_such_clip_smoke", "This line has no baked audio.")
+	if voice.last_route != "clip" and voice.last_route != "tts" and voice.last_route != "caption":
+		push_error("speak left an unknown route %s" % voice.last_route)
+		_drop(voice)
+		return 1
 	voice.stop()
+	voice.hold_speech(true)
+	voice.hold_speech(false)
 	_drop(voice)
 	return 0
 
@@ -456,13 +495,22 @@ func _test_stt() -> int:
 	if clip.find("stt_last.wav") < 0 or clip.begins_with("/tmp"):
 		push_error("speech clip must stay under user://, got %s" % clip)
 		return 1
-	var status: Dictionary = SpeechToText.describe(true)
-	if not bool(status.get("python", false)):
-		push_error("this machine should find a Python interpreter")
+	if SpeechToText.preferred_backend("Windows") != "windows":
+		push_error("Windows should use built-in speech")
 		return 1
+	if SpeechToText.preferred_backend("Linux") == "windows":
+		push_error("Linux should not claim the Windows recognizer")
+		return 1
+	var status: Dictionary = SpeechToText.describe(true)
 	var line := str(status.get("line", ""))
-	if line.find("Python found") < 0 or line.find("Model") < 0:
-		push_error("voice status line missing: %s" % line)
+	if line.find("\n") >= 0 or line.find("Python not found") >= 0 or line.find("Model not found") >= 0:
+		push_error("voice status should be one friendly line, got %s" % line)
+		return 1
+	if OS.get_name() == "Windows" and line != "Built-in speech: ready":
+		push_error("Windows voice status should say built-in speech is ready, got %s" % line)
+		return 1
+	if OS.get_name() != "Windows" and line.find("Windows") < 0:
+		push_error("voice status should mention Windows speech, got %s" % line)
 		return 1
 	return 0
 
@@ -800,6 +848,496 @@ func _test_shell() -> int:
 		return _fail(desk, "name field")
 	_drop(desk)
 	return 0
+
+
+func _test_loop_data() -> int:
+	CallLoop.clear_cache()
+	var counts := CallLoop.counts()
+	if int(counts.get("simple", 0)) < 25:
+		push_error("need 25 simple calls, got %s" % str(counts.get("simple", 0)))
+		return 1
+	if int(counts.get("complex", 0)) < 10:
+		push_error("need 10 complex calls")
+		return 1
+	if int(counts.get("social", 0)) < 2:
+		push_error("need social-engineer scenarios")
+		return 1
+	if int(counts.get("kb", 0)) < 15:
+		push_error("need 15 KB articles")
+		return 1
+	UserSettings.ensure_buses()
+	if AudioServer.get_bus_index("SFX") < 0 or AudioServer.get_bus_index("Minigames") < 0:
+		push_error("SFX and Minigames buses missing")
+		return 1
+	var hits: Array = CallLoop.search_kb("outlook search index")
+	if hits.is_empty() or str((hits[0] as Dictionary).get("id", "")) != "KB-014":
+		push_error("KB search should rank the Outlook index article first")
+		return 1
+	var se: Dictionary = CallLoop.find_call("se_victor")
+	if se.is_empty() or CallLoop.detail_ok(se):
+		push_error("Victor should fail the directory check")
+		return 1
+	var lines := CallLoop.directory_lines(se)
+	var joined := " ".join(lines)
+	if joined.find("Camille Ortiz") < 0:
+		push_error("claimed executive id should belong to Camille")
+		return 1
+	var legit: Dictionary = CallLoop.find_call("lock_priya")
+	if not CallLoop.detail_ok(legit) or not GradeRules.names_match("priya raman", str(legit.get("caller_name", ""))):
+		push_error("Priya should match the directory")
+		return 1
+	var bad := CallLoop.grade_fix(se, "unlock_account", true)
+	if not bool(bad.get("incident", false)) or int(bad.get("pay", 0)) >= 0:
+		push_error("fixing a social engineer should penalize")
+		return 1
+	var good := CallLoop.grade_fix(se, "escalate_security", false)
+	if int(good.get("pay", 0)) <= 0 or str(good.get("streak", "")) != "up":
+		push_error("refusing a social engineer should pay")
+		return 1
+	var monday := CallLoop.build_shift(0, [])
+	var monday_calls: Array = monday.get("calls", [])
+	if monday_calls.size() != 6 or int(monday.get("complex_count", 1)) != 0:
+		push_error("Monday should be 6 simple calls, got %d complex %s" % [monday_calls.size(), str(monday.get("complex_count", ""))])
+		return 1
+	var later := CallLoop.build_shift(4, [])
+	if (later.get("calls", []) as Array).size() < 8 or int(later.get("complex_count", 0)) < 1:
+		push_error("later days should be busier and include a complex call")
+		return 1
+	var with_se := CallLoop.build_shift(2, [])
+	if int(with_se.get("social_count", 0)) != 1:
+		push_error("about 1 in 15 calls should be a social engineer, day 2 had %s" % str(with_se.get("social_count", 0)))
+		return 1
+	if float((later.get("calls", []) as Array)[0].get("patience", 999)) > float(monday_calls[0].get("patience", 0)):
+		pass
+	var early_patience := 0.0
+	var late_patience := 0.0
+	for item in monday_calls:
+		early_patience += float((item as Dictionary).get("patience", 0))
+	early_patience /= float(monday_calls.size())
+	var late_calls: Array = later.get("calls", [])
+	for item2 in late_calls:
+		late_patience += float((item2 as Dictionary).get("patience", 0))
+	late_patience /= float(late_calls.size())
+	if late_patience >= early_patience:
+		push_error("later days should have less patience")
+		return 1
+	if CallLoop.multiplier(1) != 1.0 or CallLoop.multiplier(2) <= 1.0 or CallLoop.multiplier(5) < 1.5:
+		push_error("combo multiplier")
+		return 1
+	var roundtrip := SaveSlots.capture({"shift_active": false})
+	if not SaveSlots.write_slot("slot_1", roundtrip):
+		push_error("slot write failed")
+		return 1
+	var loaded := SaveSlots.read_slot("slot_1")
+	if int(loaded.get("bank", -1)) != GameState.bank or str(loaded.get("settings_ref", "")) != "user://settings.cfg":
+		push_error("slot did not round-trip")
+		return 1
+	if not (loaded.get("minigames", {}) is Dictionary):
+		push_error("slot dropped minigame progress")
+		return 1
+	return 0
+
+
+func _ptt_event(pressed: bool, echo: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.pressed = pressed
+	ev.echo = echo
+	ev.keycode = UserSettings.ptt_keycode
+	ev.physical_keycode = UserSettings.ptt_keycode
+	if pressed and UserSettings.ptt_keycode == KEY_V:
+		ev.unicode = 118
+	return ev
+
+
+func _test_ptt_and_name_repeat() -> int:
+	var call: Dictionary = CallLoop.find_call("lock_priya").duplicate(true)
+	call["patience"] = 100
+	var desk := SlimDesk.new()
+	desk.fast_timers = true
+	add_child(desk)
+	await get_tree().process_frame
+	if UserSettings._stored_volume(-80.0, 0.8) != 0.8:
+		push_error("a saved -80 dB volume must load as the audible default")
+		_drop(desk)
+		return 1
+	if UserSettings._stored_volume(0.0, 0.8) != 0.0:
+		push_error("an explicit zero volume should stay muted")
+		_drop(desk)
+		return 1
+	var layout := str(ProjectSettings.get_setting("audio/buses/default_bus_layout", ""))
+	if layout.find("default_bus_layout.tres") < 0:
+		push_error("default_bus_layout.tres is not set in project settings")
+		_drop(desk)
+		return 1
+	UserSettings.ring_volume = 0.8
+	UserSettings.apply_audio()
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [call],
+	})
+	var ring := desk._beds.ring_player() if desk._beds else null
+	if ring == null or not ring.is_inside_tree() or not ring.playing or ring.stream == null:
+		push_error("ring player should be playing while the call is incoming")
+		_drop(desk)
+		return 1
+	if ring.stream is AudioStreamWAV:
+		var wav := ring.stream as AudioStreamWAV
+		if wav.loop_mode == AudioStreamWAV.LOOP_DISABLED or wav.loop_end <= 0 or wav.data.is_empty():
+			push_error("ring loop is empty (mode %s end %d bytes %d)" % [wav.loop_mode, wav.loop_end, wav.data.size()])
+			_drop(desk)
+			return 1
+	var ringtone = load("res://scripts/ringtone.gd")
+	for tone_id in ["softphone", "desk", "classic"]:
+		var tone: AudioStreamWAV = ringtone.make(tone_id)
+		if tone == null or tone.data.is_empty() or tone.loop_end <= 0 or tone.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			push_error("ringtone %s did not synthesize a loop" % tone_id)
+			_drop(desk)
+			return 1
+		var peak := 0
+		var data := tone.data
+		var i := 0
+		while i + 1 < data.size():
+			var sample := int(data[i]) | (int(data[i + 1]) << 8)
+			if sample >= 32768:
+				sample -= 65536
+			peak = maxi(peak, absi(sample))
+			i += 400
+		if peak < 1000:
+			push_error("ringtone %s is too quiet (peak %d)" % [tone_id, peak])
+			_drop(desk)
+			return 1
+	if ring.bus != "Ring" and ring.bus != "SFX":
+		push_error("ring player bus is %s" % ring.bus)
+		_drop(desk)
+		return 1
+	var ring_bus := AudioServer.get_bus_index(ring.bus)
+	if ring_bus < 0 or AudioServer.is_bus_mute(ring_bus) or AudioServer.get_bus_volume_db(ring_bus) <= -40.0:
+		push_error("ring bus is muted")
+		_drop(desk)
+		return 1
+	if not desk._answer_buzz or desk._answer_btn == null:
+		push_error("answer button should shake while the line is ringing")
+		_drop(desk)
+		return 1
+	desk.debug_answer()
+	if ring.playing or desk._answer_buzz:
+		push_error("answer should stop the ring and the button shake")
+		_drop(desk)
+		return 1
+	await get_tree().process_frame
+	if desk._greet_edit == null:
+		push_error("greeting field missing after answer")
+		_drop(desk)
+		return 1
+	if desk.get_viewport().gui_get_focus_owner() == desk._greet_edit:
+		push_error("greeting field took focus on its own")
+		_drop(desk)
+		return 1
+	desk._greet_edit.grab_focus()
+	await get_tree().process_frame
+	Input.parse_input_event(_ptt_event(true, false))
+	Input.parse_input_event(_ptt_event(true, true))
+	Input.parse_input_event(_ptt_event(true, true))
+	Input.parse_input_event(_ptt_event(false, false))
+	Input.flush_buffered_events()
+	if desk._greet_edit.text != "":
+		push_error("holding push-to-talk typed into the greeting box: %s" % desk._greet_edit.text)
+		_drop(desk)
+		return 1
+	if desk._you_label == null or desk._you_label.text != "You can type this line.":
+		push_error("a missing speech backend should say you can type, got %s" % ("" if desk._you_label == null else desk._you_label.text))
+		_drop(desk)
+		return 1
+	if desk._av != null and desk._av.is_recording():
+		desk._av.stop_push_to_talk()
+	desk.debug_greeting("How can I help? Thanks. This is the service desk.")
+	if desk._name_edit == null:
+		push_error("name field missing")
+		_drop(desk)
+		return 1
+	desk._name_edit.grab_focus()
+	await get_tree().process_frame
+	Input.parse_input_event(_ptt_event(true, false))
+	Input.parse_input_event(_ptt_event(true, true))
+	Input.parse_input_event(_ptt_event(false, false))
+	Input.flush_buffered_events()
+	if desk._name_edit.text != "":
+		push_error("holding push-to-talk typed into the name box: %s" % desk._name_edit.text)
+		_drop(desk)
+		return 1
+	if desk._av != null and desk._av.is_recording():
+		desk._av.stop_push_to_talk()
+	var stress_before := GameState.stress
+	var patience_before := desk._patience
+	desk.debug_name("Nope")
+	if phase_of(desk) != "verify":
+		push_error("one wrong name should stay on verify, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_ask_name_again()
+	if GameState.stress != stress_before:
+		push_error("the first name repeat should not add stress")
+		_drop(desk)
+		return 1
+	if desk._patience >= patience_before:
+		push_error("asking for the name again should drain patience")
+		_drop(desk)
+		return 1
+	if desk._name_edit.text != "":
+		push_error("the name field should clear after a repeat")
+		_drop(desk)
+		return 1
+	if desk._name_ok:
+		push_error("asking again should not mark the name verified")
+		_drop(desk)
+		return 1
+	var quoted := desk._quote.text if desk._quote else ""
+	if quoted.find("Priya Raman") < 0:
+		push_error("the caller should repeat their name")
+		_drop(desk)
+		return 1
+	desk.debug_ask_name_again()
+	if GameState.stress <= stress_before:
+		push_error("a second name repeat should annoy them a little")
+		_drop(desk)
+		return 1
+	if (desk._quote.text if desk._quote else "").find("P, R, I, Y, A") < 0:
+		push_error("the second repeat should spell the name")
+		_drop(desk)
+		return 1
+	desk.debug_show_you("Thank you for contacting the service desk")
+	if desk._you_label == null or desk._you_label.text.find("You:") < 0:
+		push_error("live transcript should show a You caption")
+		_drop(desk)
+		return 1
+	desk.debug_name("Priya Raman")
+	if phase_of(desk) != "ask":
+		push_error("the real name should pull the account, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	if desk.debug_notes_text().find("Name verified") < 0 or desk.debug_notes_text().find("You said:") < 0:
+		push_error("notes should keep the name and what you said")
+		_drop(desk)
+		return 1
+	var strikes: Dictionary = CallLoop.find_call("lock_priya").duplicate(true)
+	strikes["patience"] = 200
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [strikes],
+	})
+	desk.debug_answer()
+	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
+	var stress_lookup := GameState.stress
+	desk.debug_name("Nope")
+	desk.debug_name("Nope")
+	if phase_of(desk) != "verify":
+		push_error("two wrong names should stay on the name field, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_name("Nope")
+	if phase_of(desk) != "ask":
+		push_error("the third miss should look the account up, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	if desk._name_ok:
+		push_error("a lookup after three misses is not a verified name")
+		_drop(desk)
+		return 1
+	if GameState.stress < stress_lookup + 17.0:
+		push_error("looking them up should add a noticeable stress hit")
+		_drop(desk)
+		return 1
+	if desk._toast_label == null or desk._toast_label.text != "Looked them up for you (+stress)":
+		push_error("lookup toast mismatch")
+		_drop(desk)
+		return 1
+	if desk._caller_name == null or desk._caller_name.text != "Priya Raman":
+		push_error("the lookup should reveal the caller")
+		_drop(desk)
+		return 1
+	var se: Dictionary = CallLoop.find_call("se_rivera").duplicate(true)
+	se["patience"] = 200
+	desk.start_morning({
+		"label": "Monday",
+		"base_pay": 186,
+		"retirement_goal": 3000000,
+		"start_stress": 16,
+		"calls": [se],
+	})
+	desk.debug_answer()
+	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
+	desk.debug_name("Someone Else")
+	desk.debug_ask_name_again()
+	desk.debug_name("Alex Rivera")
+	if phase_of(desk) != "ask":
+		push_error("the social engineer name should pull the account, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	if not desk._bad_verify:
+		push_error("repeating the name must not clear a social-engineer mismatch")
+		_drop(desk)
+		return 1
+	if desk.debug_notes_text().find("Caller ID doesn't match") < 0:
+		push_error("notes should flag the caller ID mismatch")
+		_drop(desk)
+		return 1
+	if desk._voice:
+		desk._voice.stop()
+	_drop(desk)
+	await get_tree().process_frame
+	return 0
+
+
+func _test_loop_day() -> int:
+	var shift: Dictionary = CallLoop.build_shift(0, [])
+	GameState.combo = 0
+	GameState.max_combo = 0
+	GameState.combo_at_day_start = 0
+	GameState.callbacks_at_day_start.clear()
+	var desk := SlimDesk.new()
+	desk.fast_timers = true
+	var finished := {"done": false, "metrics": {}}
+	desk.day_finished.connect(func(metrics: Dictionary) -> void:
+		finished["done"] = true
+		finished["metrics"] = metrics
+	)
+	add_child(desk)
+	await get_tree().process_frame
+	desk.start_morning(shift)
+	var guard := 0
+	while phase_of(desk) != "done" and guard < 80:
+		guard += 1
+		var call := desk.current_call()
+		if phase_of(desk) == "ring":
+			desk.debug_answer()
+		elif phase_of(desk) == "intro":
+			desk.debug_greeting("How can I help? Thanks. This is the service desk.")
+			if not desk.greeting_passed:
+				push_error("scripted greeting should pass")
+				_drop(desk)
+				return 1
+		elif phase_of(desk) == "verify":
+			desk.debug_name(str(call.get("caller_name", "")))
+		elif phase_of(desk) == "detail":
+			if bool(call.get("social_engineer", false)):
+				desk.debug_detail("refuse")
+			else:
+				desk.debug_detail("match")
+		elif phase_of(desk) == "ask":
+			desk.debug_ask_relevant()
+		elif phase_of(desk) == "kb":
+			desk.debug_search_best()
+			desk.debug_open_best_article()
+		elif phase_of(desk) == "walk":
+			desk.debug_walk()
+		elif phase_of(desk) == "fix":
+			desk.debug_fix_best()
+		elif phase_of(desk) == "closing":
+			desk.debug_closing("Is there anything else I can help with?")
+		elif phase_of(desk) == "close":
+			desk.debug_close()
+		elif phase_of(desk) == "break":
+			desk.debug_skip_break()
+		else:
+			push_error("sim day stuck in %s" % phase_of(desk))
+			_drop(desk)
+			return 1
+		if not GameState.shift_active and phase_of(desk) != "done":
+			push_error("sim day flatlined")
+			_drop(desk)
+			return 1
+	if not bool(finished["done"]):
+		push_error("sim day did not clock the queue, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	var metrics: Dictionary = finished["metrics"]
+	if int(metrics.get("calls_closed", 0)) < 6:
+		push_error("sim day closed too few calls")
+		_drop(desk)
+		return 1
+	if float(metrics.get("fcr", 0.0)) < 50.0:
+		push_error("sim day first-call resolution collapsed")
+		_drop(desk)
+		return 1
+	if GameState.unbanked_bonus() <= 0:
+		push_error("sim day paid nothing")
+		_drop(desk)
+		return 1
+	if GameState.combo < 2:
+		push_error("clean closes should build a streak, got %d" % GameState.combo)
+		_drop(desk)
+		return 1
+	if desk.checkpoint_misses != 0:
+		push_error("scripted checkpoints missed %d" % desk.checkpoint_misses)
+		_drop(desk)
+		return 1
+	var complex: Dictionary = CallLoop.find_call("cx_outlook_search")
+	var prepared: Dictionary = complex.duplicate(true)
+	prepared["patience"] = 200
+	desk.fast_timers = true
+	var one := {"calls": [prepared]}
+	desk.start_morning(one)
+	if phase_of(desk) != "ring":
+		push_error("complex call did not ring")
+		_drop(desk)
+		return 1
+	desk.debug_answer()
+	desk.debug_greeting("Thank you for contacting Northwave Service Desk, how can I help?")
+	desk.debug_name(str(prepared.get("caller_name", "")))
+	desk.debug_ask_relevant()
+	if phase_of(desk) != "kb":
+		push_error("complex call skipped the knowledge base, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_search_best()
+	desk.debug_open_best_article()
+	desk.debug_walk()
+	if phase_of(desk) != "fix":
+		push_error("walkthrough should land on the toolbox, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	desk.debug_fix_best()
+	desk.debug_close()
+	var attack: Dictionary = CallLoop.find_call("se_rivera").duplicate(true)
+	attack["patience"] = 200
+	desk.start_morning({"label": "Monday", "base_pay": 186, "retirement_goal": 3000000, "start_stress": 16, "calls": [attack]})
+	desk.debug_answer()
+	desk.debug_greeting("Thanks, this is the service desk, how can I help?")
+	desk.debug_name("Alex Rivera")
+	var stress_before := GameState.stress
+	desk.debug_ask_relevant()
+	desk._apply_fix("unlock_account")
+	if phase_of(desk) != "closing":
+		push_error("social engineer fix should reach the closing check, phase %s" % phase_of(desk))
+		_drop(desk)
+		return 1
+	var bonus_before := GameState.unbanked_bonus()
+	desk.debug_close()
+	if GameState.unbanked_bonus() >= bonus_before:
+		push_error("compromised social engineer should cut pay")
+		_drop(desk)
+		return 1
+	if GameState.stress <= stress_before:
+		push_error("compromised social engineer should add stress")
+		_drop(desk)
+		return 1
+	if desk._voice:
+		desk._voice.stop()
+	_drop(desk)
+	await get_tree().process_frame
+	return 0
+
+
+func phase_of(desk: SlimDesk) -> String:
+	if not is_instance_valid(desk):
+		return "gone"
+	return desk.phase
 
 
 func _wait_idle(desk: DeskHud) -> bool:

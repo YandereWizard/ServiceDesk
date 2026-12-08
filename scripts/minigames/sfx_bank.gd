@@ -30,7 +30,7 @@ func load_ogg_dir(dir_path: String) -> int:
 func ensure_players(count: int) -> void:
 	while _players.size() < count:
 		var player := AudioStreamPlayer.new()
-		player.bus = "Master"
+		player.bus = "Minigames"
 		add_child(player)
 		_players.append(player)
 
@@ -67,7 +67,7 @@ func start_bed(stream_name: String) -> void:
 		return
 	if _bed == null:
 		_bed = AudioStreamPlayer.new()
-		_bed.bus = "Music"
+		_bed.bus = "Minigames"
 		add_child(_bed)
 	if _bed.playing:
 		return
@@ -85,7 +85,7 @@ func stop_bed() -> void:
 func set_loop(stream_name: String, enabled: bool, volume_db: float = -10.0) -> void:
 	if _loop == null:
 		_loop = AudioStreamPlayer.new()
-		_loop.bus = "Master"
+		_loop.bus = "Minigames"
 		add_child(_loop)
 	if not enabled or stream_name == "":
 		if _loop.playing:

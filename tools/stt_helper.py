@@ -47,6 +47,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import wave
@@ -167,9 +168,84 @@ def report_status() -> int:
     return 0
 
 
+def serve(portfile: Path) -> int:
+    """Stay up and stream Vosk PartialResult lines over a localhost socket.
+
+    The first thing written to portfile is either "UNAVAILABLE" or "PORT <n>".
+    Frames are big-endian length plus payload. A payload of RATE + uint32
+    sets the sample rate. A zero length finishes the utterance. 0xFFFFFFFF
+    closes the process.
+    """
+    try:
+        from vosk import KaldiRecognizer, Model
+    except Exception:
+        portfile.write_text("UNAVAILABLE\n", encoding="utf-8")
+        return 3
+    model_path = vosk_model()
+    if model_path is None:
+        portfile.write_text("UNAVAILABLE\n", encoding="utf-8")
+        return 3
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    portfile.write_text("PORT %d\n" % srv.getsockname()[1], encoding="utf-8")
+    model = Model(str(model_path))
+    srv.settimeout(60)
+    try:
+        conn, _addr = srv.accept()
+    except socket.timeout:
+        return 0
+    conn.settimeout(0.2)
+    rec = None
+    rate = 16000
+    buf = b""
+    while True:
+        try:
+            chunk = conn.recv(8192)
+        except socket.timeout:
+            continue
+        if not chunk:
+            break
+        buf += chunk
+        while len(buf) >= 4:
+            n = int.from_bytes(buf[:4], "big")
+            if n == 0xFFFFFFFF:
+                conn.close()
+                return 0
+            if len(buf) < 4 + n:
+                break
+            payload = buf[4 : 4 + n]
+            buf = buf[4 + n :]
+            if n == 8 and payload.startswith(b"RATE"):
+                rate = max(int.from_bytes(payload[4:8], "big"), 8000)
+                rec = KaldiRecognizer(model, rate)
+                continue
+            if n == 0:
+                text = ""
+                if rec is not None:
+                    text = json.loads(rec.FinalResult()).get("text", "") or ""
+                    rec = KaldiRecognizer(model, rate)
+                conn.sendall(("FINAL\t%s\n" % text.strip()).encode("utf-8"))
+                continue
+            if rec is None:
+                rec = KaldiRecognizer(model, rate)
+            if rec.AcceptWaveform(payload):
+                text = json.loads(rec.Result()).get("text", "") or ""
+            else:
+                text = json.loads(rec.PartialResult()).get("text", "") or ""
+            text = text.strip()
+            if text:
+                conn.sendall(("PARTIAL\t%s\n" % text).encode("utf-8"))
+    conn.close()
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[1] == "--status":
         return report_status()
+    if len(argv) == 3 and argv[1] == "--serve":
+        return serve(Path(argv[2]))
     if len(argv) != 2:
         return fail("usage: stt_helper.py CLIP.wav")
     wav_path = Path(argv[1])

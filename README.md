@@ -4,13 +4,13 @@ Workplace comedy helpdesk. Monday and Tuesday on Northwave Floor 2: take the cal
 
 **Design reference:** [THESIS.md](THESIS.md) — pillars, the current slice, and later milestones. Future features follow that document.
 
-**Engine:** Godot 4 · **Current slice (`0.7.0-helpnow`):** Monday (8 calls), Tuesday (8 harder calls), three games on a second monitor, and the HelpNow desk. Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
+**Engine:** Godot 4 · **Current slice (`0.8.0-loop`):** HelpNow menu, save slots, and a compact four-step desk (verify, ask, fix, close), plus the three second-monitor games. The classic HelpNow workspace is still in the project. Scripts stay compatible with **4.1–4.7**. The project hint is 4.3.
 
 ## Requirements
 
 - [Godot 4.3+](https://godotengine.org/download) recommended (project hint is `4.3`; scripts stay compatible with **4.1–4.7**)
 - Keyboard + mouse
-- Optional: webcam / mic. Typing always works. Speech needs a local model (below).
+- Optional: webcam / mic. Typing always works. On Windows, speech is built in. Other systems can type, or use an optional local model (below).
 - Optional for VO bake: `espeak-ng` + `ffmpeg`, or Piper / ElevenLabs / OpenAI (dev machine only)
 
 Microphone capture needs `audio/driver/enable_input=true` in `project.godot`. That flag is already set.
@@ -18,14 +18,18 @@ Microphone capture needs `audio/driver/enable_input=true` in `project.godot`. Th
 ## Open & run
 
 1. Install Godot 4 → **Import** this repo’s `project.godot` (open it once so scripts and audio import).
-2. Press **F5** (Play).
-3. **Clock In — Start Shift**. The HUD names the day. Monday is eight calls: Morgan (password), Sam (printer), Jordan (printer), Alex (VPN), Casey (software), Priya (password), Riley (VPN), Harper (outage). Clocking out banks the day and the next Clock In is Tuesday (Nora, Ines, Lee, Avery, Remy, Omar, Chris the VIP, Sloane).
-4. The softphone rings until you **Accept** or **Decline**. The ticket is a question mark until you type the name. A greeting (`Hi, how can I help?` is a full mark) comes first.
-5. Type the caller's name. Case, punctuation, and a one-letter slip still match. Two misses and you continue unverified, with a vague cause list.
-6. Ask three useful questions (device, error, when it started, what changed, who else is affected). Each relevant answer fills the left panel. An irrelevant one costs patience. After enough answers the real causes unlock. Then pick the diagnosis, do the steps in order (or escalate when the KB says to), and pick a close.
-7. Read the grade. The next call waits **15 seconds**. Stress eases a little. **Ready** skips the break.
-8. **Hold** (during greet, name, intake, diagnose, or resolve) opens the sorter and starts the hold loop. Correct bins ease stress slowly. The call clock keeps running. The patience bar drains faster on hold, while you sit idle, and after a useless question. At zero the caller can hang up: that call is a D and stress jumps.
-9. Finish the queue for the payday screen. Stress at 100 opens the death screen and restarts **this morning**. The bank only changes when you clock out. `user://career.cfg` stores the bank, finished days, and the day index.
+2. Press **F5** (Play). The HelpNow menu offers **Continue**, **New Game**, **Load** (three slots and the autosave), **Settings**, and **Quit**.
+3. **New Game** starts Monday: six short calls. Later mornings get busier, less patient, and about one complex call in five. About one call in fifteen fails the directory check on purpose.
+4. The phone icon rings and shakes, and the ring loop plays until you answer or decline. The left card is the softphone: **Incoming call...**, a green **Answer** that buzzes in short bursts, and a red **Decline**. Click Answer, click the phone, or press **Enter**. Decline once and they call back. Decline again and the queue puts the call on your headset. The badge is how many are still waiting. The caller card stays a question mark until the account is pulled. The caller speaks the line: a baked clip when one exists, otherwise the OS text-to-speech voice. Captions stay on the ticket. Hold **V** and a **You:** bubble shows the live transcript. On Windows that uses the built-in recognizer. If speech is not available it says `You can type this line.` once.
+5. **Intro** — greet them. Hold **V** (or type): a thanks, the words "service desk", and an offer to help, in any order. A pass chimes and toasts `✓ Greeting checked: passed`. A miss or a skip is a small rating hit and the call continues. The mic is optional. On Windows you do not install anything for speech.
+6. **Caller intro** — they explain the problem. Hold **V** for the name, or click the field, press **Tab**, or **Type instead** and type it (a one-letter slip still counts). The right name pulls the account and reveals the portrait. A wrong name offers **Ask for name again** on the first two tries: say "Sorry, could you repeat your name?" or press the button. They repeat it, slower and spelled out the second time. The first ask costs a little patience and no stress. Another ask annoys them. The third wrong name looks the account up anyway, toasts `Looked them up for you (+stress)`, and adds a noticeable stress hit. Notes under the name fill in as you go. A social engineer still pulls up with a red flag in those notes. In the Fix step, changing that account costs stress, pay, and an incident line. **Escalate to security** pays the bonus.
+7. **Info gathering** — pick two or three questions. Useful answers narrow the ticket. A useless one costs patience. On a complex call, search the knowledge base with words the caller used. The right article is a short walkthrough.
+8. **Fix** — unlock, reset the password, re-register MFA, clear the print queue, map a drive, repair the app, remote in, or escalate. One action is the best pay. One is partial: less pay, and they call back tomorrow. Wrong actions add stress and break the combo. Escalating always works and always hurts first-call resolution.
+9. **Resolution** — a closing line such as "Is there anything else I can help with?" (same pass / miss rules as the greeting), then one resolution code. The RESOLVED stamp hits, and the pay counter ticks. A run of clean calls shows a small multiplier next to pay. The ticket keeps a compact stepper: Intro, Caller Intro, Info Gathering, Fix, Resolution.
+10. **Hold** (H) during the call opens the sorter. **Tab** still opens the three games. The next call waits **15 seconds**. **Ready** skips it.
+11. Finish the queue for the report: handle time, first-call resolution, customer rating, pay, and streak. Clock-out writes an autosave in `user://saves/autosave.json` and updates `user://career.cfg`. Stress at 100 restarts **this morning**.
+
+The older Monday and Tuesday graphs (Morgan through Sloane) are still under `data/calls/` and still run on the classic HelpNow desk. The game you boot does not put that desk on screen.
 
 Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add their paths in `data/shift_monday.json` to put them in the queue.
 
@@ -35,13 +39,13 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 |---------------|----------------|
 | Type in the line | Greeting, name, and free-typed questions. Always available. |
 | **1–4** | Pick the question, cause, step, or close with that number. |
-| **Enter** | Send the line you are typing, or confirm choice 1. On a ringing call it accepts. |
+| **Enter** | Answer a ringing phone. Otherwise send the line you are typing, or confirm choice 1. |
 | **H** | Hold, when the caller is on the line and you are not typing. |
 | **G** | Open or close the daily goals list and the tip of the day. |
 | **Ctrl+K** | Focus the search box. It filters the work notes. |
-| **Hold V** (default) | Push-to-talk. The transcript fills the current field. You still press the button to send it. |
+| **Hold V** (default) | Push-to-talk. It does not type into a field unless you clicked it, pressed Tab, or chose Type instead. On the greeting and the closing line, the transcript is checked when you release the key. |
 | **Hold Space** | Also push-to-talk, unless a text field is focused (then Space types). Turn this off in Settings. |
-| **Esc** | Settings: theme, layout, volumes, mic, push-to-talk key, caller-ID percent, one window or two screens. Also on the title screen. While you are moving widgets, Esc cancels. |
+| **Esc** | Pause: Resume, Save, Settings, Quit to Menu. On the main menu, Esc opens Settings. |
 | **Tab** | Slide between the desk and the second monitor. Does nothing while you are typing. On two screens it reminds you the games are on the other display. |
 | **Ready** | Skip the 15-second gap between calls. |
 | **Hold** | Put the caller on the desk sorter. Hold music plays until you return. |
@@ -49,7 +53,7 @@ Two more variants (Devon, Quinn) are authored but not on Monday's headset. Add t
 | **WASD** or arrows | Walk in Saucer Rampage. The mouse aims. The gun fires on its own. |
 | **N** | Call the next tower-defense wave early, while that game is on screen. |
 
-Settings persist in `user://settings.cfg` (theme, layout, master / ring / music / voice, input device, push-to-talk, Python interpreter, caller-ID override, monitor mode). The caller-ID slider defaults to off (`0`). Turning it up shows a number and a likely name on that fraction of calls. You still type the name to confirm, and the portrait stays a question mark until you do.
+Settings persist in `user://settings.cfg` (theme, layout, master / music / SFX / caller voices / minigames / ring, ringtone, input device, push-to-talk, an optional Python path, caller-ID override, monitor mode). The caller-ID slider defaults to off (`0`). Saves (day, bank, stress, combo, callbacks, minigame progress, unlocked items) are JSON in `user://saves/`. A slot stores the settings path. It does not copy the sliders.
 
 ### HelpNow desk
 
@@ -89,40 +93,26 @@ Amounts live in `data/minigame_balance.json`. Game progress lives in `user://car
 
 The on-foot alien, guns, orbs, pickups, and gun-tree icons are the v2 set in `assets/minigames/saucer/v2/`. Every filename and size is in the Saucer Rampage v2 section of `assets/minigames/README.md`. Humans, vehicles, and the helicopter still come from the first saucer atlas. The gun is its own sprite: the grip sits on the hand for the facing direction, and it rotates toward the aim. A loose PNG in `assets/minigames/saucer/` still overrides a matching atlas name.
 
-### Voice input (optional)
+### Voice input
 
-Push-to-talk records from `AudioServer.input_device` into `user://stt_last.wav` (the OS user-data path, never a hardcoded `/tmp`). Godot then runs `tools/stt_helper.py`. On Windows it tries `py -3`, then `python`, then `python3`. On Linux and macOS it tries `python3`, then `python`. A full path in Settings overrides that search and is saved as `input/python_path` in `user://settings.cfg`.
+On Windows, push-to-talk uses the recognizer that ships with Windows (`System.Speech` through `tools/win_speech.ps1`). After a git pull, hold **V**. Settings says **Built-in speech: ready**. **Test microphone** shows the words as you talk. **Test voice** speaks one caller line through the same text-to-speech path the callers use. A keyword list covers the greeting, the closing line, and "sorry, could you repeat your name". Free dictation is used when that Windows language feature is installed. If it is not, those desk phrases still match, and you can type.
 
-With no model, the helper exits 3 and the desk says speech is unavailable. Typing is the fallback. Settings shows **Python found / not found** and **Model found / not found**. **Test voice** listens for two seconds and prints what came back.
-
-Linux or macOS:
+Linux and macOS do not have that recognizer. Typing works. An optional fallback is `tools/stt_helper.py` (Vosk, then whisper.cpp). The game looks for `python3`, then `python`. A full path in Settings is saved as `input/python_path`. Nothing is required for the rest of the game.
 
 ```bash
 pip install vosk
 # put the unpacked model at tools/models/vosk-model-small-en-us-0.15
 # or set VOSK_MODEL=/path/to/model
 
-# or whisper.cpp — whisper-cli (or whisper-cli.exe) on PATH or in tools/bin
+# or whisper.cpp — whisper-cli on PATH or in tools/bin
 export WHISPER_MODEL=/path/to/ggml-base.en.bin
 ```
 
-### Windows (PowerShell)
+No audio leaves the machine. The Windows recognizer does not need a model in this repo.
 
-Install Python from [python.org](https://www.python.org/downloads/windows/) and check **Add python.exe to PATH**. Open PowerShell in the repo folder:
+### Ringtone
 
-```powershell
-py -m pip install vosk
-```
-
-Download the small English Vosk model (`vosk-model-small-en-us-0.15`) from [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models), unzip it, and leave the folder at:
-
-```text
-tools\models\vosk-model-small-en-us-0.15
-```
-
-Reopen Settings. The status line should read Python found and Model found. If `py` is not on PATH, paste the full path to `python.exe` into **Python interpreter**. Whisper.cpp is the other backend: put `whisper-cli.exe` or `main.exe` on PATH or in `tools\bin`, and the model at `tools\models\ggml-base.en.bin` (or set `WHISPER_MODEL`).
-
-The helper tries Vosk first, then whisper.cpp. No audio leaves the machine. No model is bundled in this repo.
+The slim desk ring is synthesized in `scripts/ringtone.gd` (original tones, not a recorded phone). **Modern softphone** is the default: a two-note chime about every 2.6 seconds. **Desk phone** and **Classic** are the other choices in Settings. **Test ringtone** plays one cycle on the Ring bus. **Test click** plays the desk click on the SFX bus. The choice is `audio/ringtone` in `user://settings.cfg`.
 
 See **[PLAYTEST.md](PLAYTEST.md)** for the click-path, voice drop-in, and the second window. Art file names are in **[ART_ASSETS.md](ART_ASSETS.md)**.
 
@@ -149,7 +139,7 @@ godot4 --path /path/to/ServiceDesk
 | Second monitor: Auto Slicer, Saucer Rampage, Tower Defense IT | ✅ v2 alien, guns, orbs, pickups | — |
 | One window or two screens, remembered, with a first-launch prompt | ✅ | — |
 | Baked voice from `audio/calls/<voice_dir>/<line_id>.ogg` | ✅ espeak placeholders | Real VO, same paths |
-| Missing clip → captions. OS TTS only if `audio/general/text_to_speech` is on | ✅ | — |
+| Missing clip → captions, then OS TTS (`audio/general/text_to_speech` is on). Pitch and rate follow the caller. The caller-voices slider sets the TTS volume | ✅ | — |
 | `tts_stop` is not called while that setting is off | ✅ | — |
 | Push-to-talk records; offline STT if Vosk or whisper.cpp is installed | ✅ pipeline, model not bundled | Ship a model |
 | Settings: mic device, live meter, volume buses, saved to `user://settings.cfg` | ✅ | — |
@@ -196,7 +186,8 @@ data/minigame_balance.json
 assets/minigames/        # art and ogg, including the Saucer Rampage v2 alien set
 data/calls/              # one JSON per caller
 data/voice/manifest.json
-data/audio/CREDITS.md    # ring + hold beds (CC0, synthesized)
+data/audio/CREDITS.md    # hold bed and the older ring file (CC0, synthesized)
+scripts/ringtone.gd      # the ring the slim desk actually plays
 audio/calls/<voice_dir>/<line_id>.ogg
 audio/sfx/ring.wav
 audio/sfx/hold_music.wav
@@ -206,11 +197,12 @@ tools/build_day_content.py
 tools/week_content.py
 tools/synthesize_beds.py
 tools/stt_helper.py
+tools/win_speech.ps1     # Windows built-in speech, no install
 ```
 
 Pay, on a finished shift: **$186 base**, plus **S $72 / A $48 / B $28 / C $12 / D $0** per call. A hang-up is a D. Dying pays nothing for that morning. Once the name is verified, the card weighs greeting 13, verification 13, intake 12, fix 37, speed 12, tone 13. Patience left is folded into tone. The card lists why. A 15-second break eases about 0.35 stress per second.
 
-Headless check (after one editor import):
+Call content for the compact desk is generated by `tools/build_loop_catalog.py` into `data/loop/`. Headless check (after one editor import):
 
 ```bash
 godot --headless --path . res://scenes/smoke.tscn

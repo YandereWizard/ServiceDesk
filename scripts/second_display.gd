@@ -24,6 +24,8 @@ var strip_caller: String = "No caller"
 var strip_phase: String = "IDLE"
 var strip_patience: float = 1.0
 var strip_ringing: bool = false
+## While a desk prompt is waiting, Tab focuses that field instead of switching screens.
+var reserve_tab: bool = false
 var strip_stress: float = 0.0
 var fallback_message: String = ""
 var force_window: bool = false
@@ -296,6 +298,8 @@ func _input(event: InputEvent) -> void:
 	if key.keycode != KEY_TAB and key.physical_keycode != KEY_TAB:
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
+		return
+	if reserve_tab:
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit:

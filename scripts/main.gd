@@ -1,17 +1,11 @@
 extends Control
-## Boot root: Clock In → Monday desk queue → end-of-day or death.
+## Boot root: HelpNow menu, slim desk, end-of-day report, or the death screen.
 
-
-const _CallData = preload("res://scripts/call_data.gd")
-const _DeskHud = preload("res://scripts/desk_hud.gd")
-const _DaySummary = preload("res://scripts/day_summary.gd")
-const _DeathScreen = preload("res://scripts/death_screen.gd")
 
 var _shift: Dictionary = {}
-var _queue: Array = []
-var _index: int = 0
-var _desk = null
-var _mode: String = "title"
+var _desk: SlimDesk = null
+var _mode: String = "menu"
+var _report: Dictionary = {}
 
 
 func _ready() -> void:
@@ -22,7 +16,7 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_apply_monitor_layout)
 	if not SecondDisplay.layout_changed.is_connected(_apply_monitor_layout):
 		SecondDisplay.layout_changed.connect(_apply_monitor_layout)
-	_show_shift_start()
+	_show_menu()
 
 
 func _apply_monitor_layout() -> void:
@@ -40,94 +34,77 @@ func _apply_monitor_layout() -> void:
 		child.offset_bottom = 0.0
 
 
-func _show_shift_start() -> void:
-	_mode = "title"
+func _show_menu() -> void:
+	_mode = "menu"
 	_desk = null
 	_clear_children()
 	await get_tree().process_frame
-	var scene: PackedScene = load("res://scenes/shift_start.tscn")
-	if scene == null:
-		_show_boot_error("Could not load shift_start.tscn")
-		return
-	var screen: Control = scene.instantiate()
-	if screen.get_script() == null:
-		_show_boot_error("shift_start.gd failed to parse — check Godot version / Output")
-		return
+	var screen := MainMenu.new()
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	screen.shift_started.connect(_on_shift_started)
+	screen.continue_game.connect(_on_continue)
+	screen.new_game.connect(_on_new_game)
+	screen.quit_game.connect(func() -> void: get_tree().quit())
 	add_child(screen)
 	_apply_monitor_layout()
 
 
-func _on_shift_started() -> void:
-	call_deferred("_boot_day")
+func _on_new_game() -> void:
+	GameState.reset_career()
+	call_deferred("_boot_morning")
 
 
-func _boot_day() -> void:
-	_mode = "desk"
-	_desk = null
-	_shift = _CallData.read_json(GameState.shift_file())
-	_queue = _shift.get("calls", [])
-	if _queue.is_empty():
-		_show_boot_error("This shift has no calls.")
+func _on_continue(data: Dictionary) -> void:
+	call_deferred("_boot_from_save", data)
+
+
+func _boot_from_save(data: Dictionary) -> void:
+	var mid := bool(data.get("shift_active", false))
+	var queue: Variant = data.get("queue", [])
+	var queued := typeof(queue) == TYPE_ARRAY and not (queue as Array).is_empty()
+	SaveSlots.apply(data)
+	if mid and queued:
+		_mode = "desk"
+		await _mount_desk()
+		if _desk:
+			_desk.resume_shift(data)
 		return
-	_index = 0
+	await _boot_morning()
+
+
+func _boot_morning() -> void:
+	_mode = "desk"
+	var callbacks: Array = GameState.callbacks_at_day_start.duplicate()
+	_shift = CallLoop.build_shift(GameState.day_index, callbacks)
+	var calls: Array = _shift.get("calls", [])
+	if calls.is_empty():
+		_show_boot_error("This morning has no calls.")
+		return
+	await _mount_desk()
+	if _desk:
+		_desk.start_morning(_shift)
+
+
+func _mount_desk() -> void:
+	_desk = null
 	_clear_children()
 	await get_tree().process_frame
 	if _mode != "desk":
 		return
-	GameState.begin_day(_shift)
-	_mount_desk()
-
-
-func _mount_desk() -> void:
-	var scene: PackedScene = load("res://scenes/desk_hud.tscn")
-	if scene == null:
-		_show_boot_error("Could not load desk_hud.tscn")
-		return
-	var inst: Node = scene.instantiate()
-	var desk = inst
-	if desk == null or desk.get_script() != _DeskHud:
-		if inst != null:
-			inst.queue_free()
-		_show_boot_error(
-			"desk_hud.gd failed to parse.\nUse Godot 4.3+ (or 4.1+ with this build).\nSee Output for the parse error."
-		)
-		return
+	var desk := SlimDesk.new()
 	desk.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	desk.call_finished.connect(_on_call_finished)
-	desk.break_finished.connect(_on_break_finished)
+	desk.day_finished.connect(_on_day_finished)
+	desk.quit_to_menu.connect(func() -> void: call_deferred("_show_menu"))
 	_desk = desk
 	add_child(desk)
 	_apply_monitor_layout()
-	_push_call()
 
 
-func _push_call() -> void:
-	if _mode != "desk" or _desk == null or not is_instance_valid(_desk):
-		return
-	if _index < 0 or _index >= _queue.size():
-		return
-	var last: bool = _index >= _queue.size() - 1
-	_desk.set_queue_info(_index + 1, _queue.size(), last)
-	_desk.start_call(str(_queue[_index]))
-
-
-func _on_call_finished(_grade: Dictionary) -> void:
+func _on_day_finished(metrics: Dictionary) -> void:
 	if _mode != "desk":
 		return
-	_index += 1
-	if _index >= _queue.size():
-		_mode = "summary"
-		call_deferred("_boot_summary")
-	elif _desk != null and is_instance_valid(_desk):
-		_desk.start_break()
-
-
-func _on_break_finished() -> void:
-	if _mode != "desk":
-		return
-	_push_call()
+	_report = metrics
+	_mode = "summary"
+	call_deferred("_boot_summary")
 
 
 func _on_shift_failed() -> void:
@@ -139,11 +116,15 @@ func _on_shift_failed() -> void:
 
 func _boot_summary() -> void:
 	var payload: Dictionary = GameState.bank_day()
+	for key in _report.keys():
+		payload[key] = _report[key]
+	var snap := SaveSlots.capture({"shift_active": false, "last_report": _report})
+	SaveSlots.write_slot(SaveSlots.AUTO, snap)
 	_desk = null
 	_clear_children()
 	await get_tree().process_frame
-	var screen = _DaySummary.new()
-	screen.clocked_out.connect(func() -> void: call_deferred("_show_shift_start"))
+	var screen := DaySummary.new()
+	screen.clocked_out.connect(func() -> void: call_deferred("_show_menu"))
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(screen)
 	_apply_monitor_layout()
@@ -156,8 +137,8 @@ func _boot_death() -> void:
 	_desk = null
 	_clear_children()
 	await get_tree().process_frame
-	var screen = _DeathScreen.new()
-	screen.restart_morning.connect(func() -> void: call_deferred("_boot_day"))
+	var screen := DeathScreen.new()
+	screen.restart_morning.connect(func() -> void: call_deferred("_boot_morning"))
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(screen)
 	_apply_monitor_layout()
